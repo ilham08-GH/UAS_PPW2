@@ -206,14 +206,17 @@ def detect_louvain_clusters(G: nx.Graph) -> dict:
     return node_cluster
 
 
-def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path) -> dict:
-    """Pipeline lengkap analisis referensi, kositasi, jaringan sitasi, & kopling bibliografis."""
+def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path: Path | None = None) -> dict:
+    """Pipeline lengkap: mendukung input format 'referensi_per_paper.csv' (hasil ekstrak) maupun 'hasil_gabungan.csv' (hasil crawl)."""
     df = pd.read_csv(csv_path, encoding="utf-8-sig").fillna("")
+    cols_lower = {c.strip().lower(): c for c in df.columns}
+    is_ref_per_paper = (
+        ("doi_paper" in cols_lower or "judul_paper" in cols_lower)
+        and ("ref_judul" in cols_lower or "ref_doi" in cols_lower or "ref_openalex_id" in cols_lower)
+    )
+
     session = requests.Session()
     session.headers["User-Agent"] = f"slr-bibliometric/1.0 (mailto:{EMAIL_KONTAK})"
-
-    dois = [norm_doi(d) for d in df.get("doi", pd.Series([], dtype=str)).tolist()]
-    oa_works = fetch_openalex_works_by_dois(session, dois, cache_dir)
 
     paper_records = []
     paper_to_refs = {}  # pid -> list of canonical ref_ids
@@ -226,81 +229,199 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path) -> dict:
     oa_ref_papers = 0
     s2_ref_papers = 0
 
-    for idx, row in df.iterrows():
-        pid = f"P{idx + 1:03d}"
-        d = norm_doi(row.get("doi", ""))
-        nt = norm_title(row.get("title", ""))
-        if d:
-            doi_to_pid[d] = pid
-        if nt:
-            title_to_pid[nt] = pid
+    if is_ref_per_paper:
+        # Opsional: baca metadata penulis/tahun korpus jika ada hasil_gabungan.csv
+        corpus_lookup = {}
+        if metadata_csv_path and metadata_csv_path.exists():
+            try:
+                mdf = pd.read_csv(metadata_csv_path, encoding="utf-8-sig").fillna("")
+                for _, mr in mdf.iterrows():
+                    md = norm_doi(mr.get("doi", ""))
+                    if md:
+                        corpus_lookup[md] = mr
+            except Exception:
+                pass
 
-        oa_obj = oa_works.get(d, {})
-        oa_id = oa_obj.get("id", "")
-        if oa_id:
-            oa_id_to_pid[oa_id] = pid
+        c_doi_p = cols_lower.get("doi_paper")
+        c_tit_p = cols_lower.get("judul_paper")
+        c_ref_doi = cols_lower.get("ref_doi")
+        c_ref_tit = cols_lower.get("ref_judul")
+        c_ref_aut = cols_lower.get("ref_penulis")
+        c_ref_yr = cols_lower.get("ref_tahun")
+        c_ref_jur = cols_lower.get("ref_jurnal")
+        c_ref_oaid = cols_lower.get("ref_openalex_id")
+        c_src = cols_lower.get("sumber_ref") or cols_lower.get("sumber")
 
-        refs = list(oa_obj.get("referenced_works") or [])
-        ref_source = ""
-        if refs:
-            oa_ref_papers += 1
-            ref_source = "OpenAlex"
-        elif d:
-            s2_refs = fetch_s2_references_fallback(session, d, cache_dir)
-            if s2_refs:
+        grouped = {}
+        order_keys = []
+        for _, row in df.iterrows():
+            pd_doi = norm_doi(row.get(c_doi_p, "")) if c_doi_p else ""
+            pd_title = str(row.get(c_tit_p, "")).strip() if c_tit_p else ""
+            pkey = pd_doi or norm_title(pd_title)
+            if not pkey:
+                continue
+            if pkey not in grouped:
+                grouped[pkey] = {"doi": pd_doi, "title": pd_title, "rows": []}
+                order_keys.append(pkey)
+            grouped[pkey]["rows"].append(row)
+
+        for idx, pkey in enumerate(order_keys):
+            pid = f"P{idx + 1:03d}"
+            g = grouped[pkey]
+            d = g["doi"]
+            ptitle = g["title"]
+            nt = norm_title(ptitle)
+            if d:
+                doi_to_pid[d] = pid
+            if nt:
+                title_to_pid[nt] = pid
+
+            m_corp = corpus_lookup.get(d, {})
+            p_authors = str(m_corp.get("authors", "")).strip() if isinstance(m_corp, (dict, pd.Series)) else ""
+            p_year = str(m_corp.get("year", "")).strip() if isinstance(m_corp, (dict, pd.Series)) else ""
+            p_journal = str(m_corp.get("journal", "")).strip() if isinstance(m_corp, (dict, pd.Series)) else ""
+            p_label = short_author_year(p_authors, p_year, is_openalex=False) if p_authors else (ptitle[:26] + ("..." if len(ptitle) > 26 else ""))
+
+            refs = []
+            sources_seen = set()
+            for row in g["rows"]:
+                r_oaid = str(row.get(c_ref_oaid, "")).strip() if c_ref_oaid else ""
+                r_doi = norm_doi(row.get(c_ref_doi, "")) if c_ref_doi else ""
+                r_tit = str(row.get(c_ref_tit, "")).strip() if c_ref_tit else ""
+                r_aut = str(row.get(c_ref_aut, "")).strip() if c_ref_aut else ""
+                r_yr = str(row.get(c_ref_yr, "")).strip() if c_ref_yr else ""
+                r_jur = str(row.get(c_ref_jur, "")).strip() if c_ref_jur else ""
+                r_src = str(row.get(c_src, "")).strip() if c_src else ""
+
+                if r_src:
+                    for part in r_src.split(";"):
+                        if part.strip():
+                            sources_seen.add(part.strip())
+
+                if r_oaid and r_oaid != "-":
+                    rid = r_oaid if r_oaid.startswith("http") else f"https://openalex.org/{r_oaid}"
+                elif r_doi:
+                    rid = f"doi:{r_doi}"
+                elif r_tit:
+                    rid = f"ref:{norm_title(r_tit)[:64]}_{r_yr}"
+                else:
+                    continue
+
+                refs.append(rid)
+                if rid not in ref_meta_fallback or (not ref_meta_fallback[rid]["title"] and r_tit):
+                    ref_meta_fallback[rid] = {
+                        "id": rid,
+                        "doi": r_doi,
+                        "title": r_tit or "(Judul tidak tersedia)",
+                        "year": r_yr or "n.d.",
+                        "authors": r_aut or "Anon",
+                        "journal": r_jur or "-",
+                        "cited_by_count": 0,
+                        "is_openalex": True,
+                    }
+
+            if any("openalex" in s.lower() for s in sources_seen):
+                oa_ref_papers += 1
+            elif any("semantic" in s.lower() for s in sources_seen):
                 s2_ref_papers += 1
-                ref_source = "Semantic Scholar"
-                for sr in s2_refs:
-                    ext = sr.get("externalIds") or {}
-                    s_doi = norm_doi(ext.get("DOI", ""))
-                    s_pid = sr.get("paperId") or norm_title(sr.get("title", ""))
-                    if not s_pid and not s_doi:
-                        continue
-                    rid = f"s2:{s_doi or s_pid}"
-                    refs.append(rid)
-                    if rid not in ref_meta_fallback:
-                        auths = "; ".join(a.get("name", "") for a in (sr.get("authors") or [])[:4] if a.get("name"))
-                        ref_meta_fallback[rid] = {
-                            "id": rid,
-                            "doi": s_doi,
-                            "title": sr.get("title") or "(Judul tidak tersedia)",
-                            "year": str(sr.get("year") or "n.d."),
-                            "authors": auths or "Anon",
-                            "journal": sr.get("venue") or "-",
-                            "cited_by_count": 0,
-                            "is_openalex": True,
-                        }
+            elif refs:
+                oa_ref_papers += 1
 
-        # Deduplicate references within the same citing paper
-        uniq_paper_refs = list(dict.fromkeys(refs))
-        paper_to_refs[pid] = uniq_paper_refs
-        all_ref_ids.extend(uniq_paper_refs)
+            uniq_paper_refs = list(dict.fromkeys(refs))
+            paper_to_refs[pid] = uniq_paper_refs
+            all_ref_ids.extend(uniq_paper_refs)
 
-        paper_records.append({
-            "paper_id": pid,
-            "label": short_author_year(row.get("authors", ""), row.get("year", ""), is_openalex=False),
-            "title": row.get("title", ""),
-            "authors": row.get("authors", ""),
-            "year": str(row.get("year", "")),
-            "journal": row.get("journal", ""),
-            "doi": d,
-            "oa_id": oa_id,
-            "ref_source": ref_source or "-",
-            "ref_count": len(uniq_paper_refs),
-        })
+            paper_records.append({
+                "paper_id": pid,
+                "label": p_label,
+                "title": ptitle,
+                "authors": p_authors or "-",
+                "year": p_year or "-",
+                "journal": p_journal or "-",
+                "doi": d,
+                "oa_id": "",
+                "ref_source": "; ".join(sorted(sources_seen)) if sources_seen else "CSV",
+                "ref_count": len(uniq_paper_refs),
+            })
 
-    ref_freq = Counter(all_ref_ids)
+        ref_freq = Counter(all_ref_ids)
+        ref_meta = dict(ref_meta_fallback)
+    else:
+        dois = [norm_doi(d) for d in df.get("doi", pd.Series([], dtype=str)).tolist()]
+        oa_works = fetch_openalex_works_by_dois(session, dois, cache_dir)
+
+        for idx, row in df.iterrows():
+            pid = f"P{idx + 1:03d}"
+            d = norm_doi(row.get("doi", ""))
+            nt = norm_title(row.get("title", ""))
+            if d:
+                doi_to_pid[d] = pid
+            if nt:
+                title_to_pid[nt] = pid
+
+            oa_obj = oa_works.get(d, {})
+            oa_id = oa_obj.get("id", "")
+            if oa_id:
+                oa_id_to_pid[oa_id] = pid
+
+            refs = list(oa_obj.get("referenced_works") or [])
+            ref_source = ""
+            if refs:
+                oa_ref_papers += 1
+                ref_source = "OpenAlex"
+            elif d:
+                s2_refs = fetch_s2_references_fallback(session, d, cache_dir)
+                if s2_refs:
+                    s2_ref_papers += 1
+                    ref_source = "Semantic Scholar"
+                    for sr in s2_refs:
+                        ext = sr.get("externalIds") or {}
+                        s_doi = norm_doi(ext.get("DOI", ""))
+                        s_pid = sr.get("paperId") or norm_title(sr.get("title", ""))
+                        if not s_pid and not s_doi:
+                            continue
+                        rid = f"s2:{s_doi or s_pid}"
+                        refs.append(rid)
+                        if rid not in ref_meta_fallback:
+                            auths = "; ".join(a.get("name", "") for a in (sr.get("authors") or [])[:4] if a.get("name"))
+                            ref_meta_fallback[rid] = {
+                                "id": rid,
+                                "doi": s_doi,
+                                "title": sr.get("title") or "(Judul tidak tersedia)",
+                                "year": str(sr.get("year") or "n.d."),
+                                "authors": auths or "Anon",
+                                "journal": sr.get("venue") or "-",
+                                "cited_by_count": 0,
+                                "is_openalex": True,
+                            }
+
+            uniq_paper_refs = list(dict.fromkeys(refs))
+            paper_to_refs[pid] = uniq_paper_refs
+            all_ref_ids.extend(uniq_paper_refs)
+
+            paper_records.append({
+                "paper_id": pid,
+                "label": short_author_year(row.get("authors", ""), row.get("year", ""), is_openalex=False),
+                "title": row.get("title", ""),
+                "authors": row.get("authors", ""),
+                "year": str(row.get("year", "")),
+                "journal": row.get("journal", ""),
+                "doi": d,
+                "oa_id": oa_id,
+                "ref_source": ref_source or "-",
+                "ref_count": len(uniq_paper_refs),
+            })
+
+        ref_freq = Counter(all_ref_ids)
+        oa_ids_to_fetch = [rid for rid in ref_freq.keys() if rid.startswith("https://openalex.org/")]
+        ref_meta = fetch_openalex_metadata_for_ids(session, oa_ids_to_fetch, cache_dir)
+        ref_meta.update(ref_meta_fallback)
+
     total_papers = len(paper_records)
     papers_with_refs = sum(1 for p in paper_records if p["ref_count"] > 0)
     total_citations_out = len(all_ref_ids)
     unique_refs = len(ref_freq)
     refs_ge2_ids = [rid for rid, cnt in ref_freq.items() if cnt >= 2]
-
-    # Ambil metadata untuk seluruh referensi unik OpenAlex (di-cache agar cepat)
-    oa_ids_to_fetch = [rid for rid in ref_freq.keys() if rid.startswith("https://openalex.org/")]
-
-    ref_meta = fetch_openalex_metadata_for_ids(session, oa_ids_to_fetch, cache_dir)
-    ref_meta.update(ref_meta_fallback)
 
     def get_ref_info(rid):
         m = ref_meta.get(rid)

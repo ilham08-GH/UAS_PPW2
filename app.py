@@ -15,7 +15,8 @@ from bibliometric_engine import run_bibliometric_pipeline
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-DEFAULT_CSV = DATA_DIR / "hasil_gabungan.csv"
+DEFAULT_REF_CSV = DATA_DIR / "referensi_per_paper.csv"
+DEFAULT_CRAWL_CSV = DATA_DIR / "hasil_gabungan.csv"
 CACHE_DIR = DATA_DIR / "cache_graf"
 UPLOAD_DIR = DATA_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -29,9 +30,11 @@ CURRENT_STATE = {
 
 
 def load_default_analysis():
+    src = DEFAULT_REF_CSV if DEFAULT_REF_CSV.exists() else DEFAULT_CRAWL_CSV
     CURRENT_STATE["data"] = run_bibliometric_pipeline(
-        csv_path=DEFAULT_CSV,
+        csv_path=src,
         cache_dir=CACHE_DIR,
+        metadata_csv_path=DEFAULT_CRAWL_CSV,
     )
 
 
@@ -60,6 +63,7 @@ def upload_csv():
         CURRENT_STATE["data"] = run_bibliometric_pipeline(
             csv_path=tmp_path,
             cache_dir=CACHE_DIR,
+            metadata_csv_path=DEFAULT_CRAWL_CSV,
         )
         return redirect(url_for("index"))
     except Exception as e:
