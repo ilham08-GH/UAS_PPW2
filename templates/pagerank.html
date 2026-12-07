@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Crawling, Citation Graph &amp; PageRank — UAS PPW</title>
+  <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+  <script src="{{ url_for('static', filename='vis-network.min.js') }}"></script>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.09);
+      --accent-border: rgba(37, 99, 235, 0.25);
+      --canvas-bg: #fafcff;
+      --sidebar-w: 244px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-subtle: #1e293b;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --accent-border: rgba(96, 165, 250, 0.35);
+      --canvas-bg: #0d1526;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .app-shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 30;
+    }
+    .brand-box {
+      padding: 4px 10px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .brand-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .brand-title { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--text); margin: 0; }
+    .nav-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 0 10px 6px 10px;
+    }
+    .side-nav { display: flex; flex-direction: column; gap: 4px; }
+    .tab-btn {
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--surface-subtle); }
+    .tab-btn.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+    .content-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 26px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .app-sub { font-size: 13px; color: var(--muted); margin: 0; }
+    .btn-ghost {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 13px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .mobile-menu-btn { display: none; }
+    .sidebar-backdrop { display: none; }
+    @media (max-width: 900px) {
+      .sidebar {
+        position: fixed;
+        left: -260px;
+        top: 0;
+        bottom: 0;
+        transition: left 0.22s ease;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+      }
+      .sidebar.open { left: 0; }
+      .sidebar-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.45);
+        z-index: 25;
+      }
+      .mobile-menu-btn { display: inline-flex; align-items: center; }
+    }
+    .main-wrap { padding: 22px 26px 40px 26px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .kpi-val { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 5px; }
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+    }
+    .panel-title { font-size: 15px; font-weight: 600; margin-bottom: 2px; color: var(--text); }
+    .panel-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
+    .controls-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 14px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    .ctrl-input {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 13px;
+      min-width: 220px;
+      outline: none;
+    }
+    .ctrl-input:focus { border-color: var(--accent); background: var(--surface); }
+    .graph-split { display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
+    @media (max-width: 1024px) { .graph-split { grid-template-columns: 1fr; } }
+    .graph-canvas {
+      background: var(--canvas-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      height: 580px;
+      width: 100%;
+    }
+    .side-detail {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      height: 580px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .side-detail h6 { color: var(--text); font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+    .detail-item { border-top: 1px solid var(--border); padding: 8px 0; color: var(--text); }
+    .bar-row {
+      display: grid;
+      grid-template-columns: minmax(190px, 38%) 1fr 68px;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 0;
+      font-size: 12.5px;
+    }
+    .bar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      background: var(--surface-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+    .bar-num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .tbl-clean { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .tbl-clean th {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tbl-clean td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .tbl-clean tbody tr:hover td { background: var(--accent-soft); }
+    .tab-pane-custom { display: none; }
+    .tab-pane-custom.active { display: block; }
+  </style>
+</head>
+
+<body>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+
+  <div class="app-shell">
+    <!-- SIDEBAR NAVIGASI KIRI -->
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <div class="brand-box">
+          <div class="brand-label">UAS PPW &middot; Port 9012</div>
+          <h1 class="brand-title">Web Structure Mining &amp; PageRank</h1>
+        </div>
+
+        <div class="nav-group-title">Halaman Aplikasi</div>
+        <nav class="side-nav mb-3">
+          <a href="/" class="tab-btn text-decoration-none">1. Analisis Kositasi SLR</a>
+          <a href="/pagerank" class="tab-btn active text-decoration-none">2. Web Crawling &amp; PageRank</a>
+        </nav>
+
+        <div class="nav-group-title">Menu PageRank</div>
+        <nav class="side-nav">
+          <button class="tab-btn active" onclick="switchTab('graf', this)">Citation Graph</button>
+          <button class="tab-btn" onclick="switchTab('ranking', this)">Top-10 PageRank &amp; Tabel</button>
+          <button class="tab-btn" onclick="switchTab('crawler', this)">Crawling Web Baru</button>
+        </nav>
+      </div>
+    </aside>
+
+    <!-- KONTEN UTAMA KANAN -->
+    <div class="content-area">
+      <div class="topbar">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <button class="btn-ghost mobile-menu-btn" type="button" onclick="toggleMobileSidebar()">Menu</button>
+            <div class="app-sub">
+              Seed: <b>{{ pr.meta.seed_url }}</b> &middot;
+              Damping <code>d={{ pr.meta.damping_factor }}</code> &middot;
+              Konvergen pada iterasi ke-<b>{{ pr.meta.converged_at }}</b>
+            </div>
+          </div>
+          <div class="d-flex gap-2 align-items-center">
+            <a href="/export/pagerank" class="btn-ghost text-decoration-none">Unduh CSV</a>
+            <button class="btn-ghost" type="button" onclick="toggleTheme()">Tema</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="main-wrap">
+        {% if error_msg %}
+        <div class="alert alert-danger py-2">{{ error_msg }}</div>
+        {% endif %}
+        {% if success_msg %}
+        <div class="alert alert-success py-2">{{ success_msg }}</div>
+        {% endif %}
+
+        <!-- KPI SUMMARY -->
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-val">{{ pr.meta.total_nodes }}</div>
+            <div class="kpi-lbl">total simpul (halaman)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">{{ pr.meta.total_edges }}</div>
+            <div class="kpi-lbl">total busur (tautan)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">{{ pr.meta.clustering_coeff }}</div>
+            <div class="kpi-lbl">koefisien klaster (C)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">{{ pr.meta.avg_path_len }}</div>
+            <div class="kpi-lbl">jarak rata-rata (L)</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">{{ pr.meta.top1_pagerank }}</div>
+            <div class="kpi-lbl text-truncate" title="{{ pr.meta.top1_name }}">Top-1: {{ pr.meta.top1_name }}</div>
+          </div>
+        </div>
+
+        <!-- TAB 1: CITATION GRAPH -->
+        <div id="tab-graf" class="tab-pane-custom active">
+          <div class="controls-row">
+            <label class="d-flex align-items-center gap-2">
+              <span>Skema warna:</span>
+              <select id="prColorMode" class="ctrl-input" style="min-width:190px;" onchange="updateColorMode()">
+                <option value="cluster">Klaster Komunitas (Louvain)</option>
+                <option value="pagerank">Gradasi Skor PageRank</option>
+              </select>
+            </label>
+            <label class="d-flex align-items-center gap-1">
+              <input type="checkbox" id="prLabelChk" checked onchange="toggleLabels()">
+              <span>Label</span>
+            </label>
+            <input type="text" id="prSearch" class="ctrl-input" placeholder="Cari halaman / URL..." oninput="searchNode(this.value)">
+            <button class="btn-ghost" type="button" onclick="netPR.fit({animation:true})">Reset Zoom</button>
+          </div>
+
+          <div class="graph-split">
+            <div id="canvas-pr" class="graph-canvas"></div>
+            <div id="detail-pr" class="side-detail">
+              <p><b>Citation Graph (Web Structure Mining)</b></p>
+              <p>Ukuran simpul proporsional terhadap skor <b>PageRank</b> halaman. Simpul hitam arang menandakan halaman paling otoritatif (#1).</p>
+              <p>Klik salah satu simpul di sebelah kiri untuk melihat URL asli, In-Degree, Out-Degree, Betweenness, dan skor PageRank-nya.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: TOP-10 PAGERANK & TABEL -->
+        <div id="tab-ranking" class="tab-pane-custom">
+          <div class="panel-card mb-3">
+            <div class="panel-title">Top-10 Halaman dengan Skor PageRank Tertinggi</div>
+            <div class="panel-sub">Visualisasi perbandingan skor PageRank pada jaringan hyperlink {{ pr.meta.seed_url }}</div>
+            {% set max_p = (pr.top10[0].pagerank if pr.top10 else 1) or 1 %}
+            {% for row in pr.top10 %}
+            <div class="bar-row" title="{{ row.title_full }} ({{ row.url }})">
+              <div class="bar-name"><b>#{{ row.rank }}</b> {{ row.name }}</div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: {{ ((row.pagerank / max_p) * 100) | round(1) }}%;"></div>
+              </div>
+              <div class="bar-num">{{ "%.4f"|format(row.pagerank) }}</div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <div class="panel-card">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <div>
+                <div class="panel-title mb-0">Tabel Peringkat Lengkap PageRank &amp; Sentralitas</div>
+              </div>
+              <input type="text" id="tblPrFilter" class="ctrl-input" placeholder="Saring URL / judul..." oninput="filterPrTable(this.value)">
+            </div>
+            <div class="table-responsive">
+              <table class="tbl-clean">
+                <thead>
+                  <tr>
+                    <th style="width:55px;">Rank</th>
+                    <th>Nama Halaman &amp; URL</th>
+                    <th style="text-align:right;">PageRank</th>
+                    <th style="text-align:right;">In-Degree</th>
+                    <th style="text-align:right;">Out-Degree</th>
+                    <th style="text-align:right;">Betweenness</th>
+                    <th style="text-align:center;">Klaster</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyPr">
+                  {% for row in pr.ranking %}
+                  <tr>
+                    <td><b>#{{ row.rank }}</b></td>
+                    <td>
+                      <b>{{ row.name }}</b>
+                      <div style="font-size:11.5px; color:var(--muted); word-break:break-all;">
+                        <a href="{{ row.url }}" target="_blank" style="color:var(--accent); text-decoration:none;">{{ row.url }}</a>
+                      </div>
+                    </td>
+                    <td style="text-align:right; font-variant-numeric:tabular-nums;"><b>{{ "%.6f"|format(row.pagerank) }}</b></td>
+                    <td style="text-align:right;">{{ row.in_degree }}</td>
+                    <td style="text-align:right;">{{ row.out_degree }}</td>
+                    <td style="text-align:right; font-variant-numeric:tabular-nums;">{{ "%.4f"|format(row.betweenness) }}</td>
+                    <td style="text-align:center;">K{{ row.cluster }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: FORM CRAWLING WEB BARU -->
+        <div id="tab-crawler" class="tab-pane-custom">
+          <div class="panel-card" style="max-width:760px;">
+            <div class="panel-title">Jalankan Web Crawler &amp; Hitung PageRank Baru</div>
+            <div class="panel-sub">Ekstrak link secara rekursif (BFS) dari Seed URL target, bentuk Directed Graph, dan hitung peringkat PageRank-nya.</div>
+
+            <form action="/pagerank/crawl" method="post" class="row g-3">
+              <div class="col-md-7">
+                <label class="form-label fw-semibold small">Seed URL Target</label>
+                <input type="text" name="seed_url" class="form-control" placeholder="https://www.trunojoyo.ac.id" required>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label fw-semibold small">Batasan Domain (Opsional)</label>
+                <input type="text" name="allowed_domains" class="form-control" placeholder="Kosongkan = ikut domain Seed URL">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold small">Maksimal Halaman (5–60)</label>
+                <input type="number" name="max_pages" class="form-control" value="15" min="5" max="60">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold small">Jeda Request (detik)</label>
+                <input type="number" name="delay" class="form-control" value="0.3" min="0.1" max="2.0" step="0.1">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold small">Damping Factor (d)</label>
+                <input type="number" name="damping" class="form-control" value="0.85" min="0.10" max="0.99" step="0.05">
+              </div>
+              <div class="col-12 d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-primary">Mulai Crawling &amp; Hitung PageRank</button>
+              </div>
+            </form>
+
+            <hr class="my-4">
+            <form action="/pagerank/reset" method="post">
+              <button type="submit" class="btn-ghost">Kembalikan ke Dataset Bawaan (trunojoyo.ac.id)</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PR_GRAPH = {{ pr.graph | tojson }};
+    let netPR = null, prNodesDS = null, prEdgesDS = null;
+
+    function toggleMobileSidebar(forceState) {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebarBackdrop");
+      const next = typeof forceState === "boolean" ? forceState : !sb.classList.contains("open");
+      sb.classList.toggle("open", next);
+      bd.classList.toggle("open", next);
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle("dark");
+      const fontColor = document.body.classList.contains("dark") ? "#e2e8f0" : "#1e293b";
+      if (netPR) netPR.setOptions({ nodes: { font: { color: fontColor } } });
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-pane-custom").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".side-nav .tab-btn").forEach(b => {
+        if (b.tagName === "BUTTON") b.classList.remove("active");
+      });
+      document.getElementById("tab-" + name).classList.add("active");
+      btn.classList.add("active");
+      toggleMobileSidebar(false);
+      if (name === "graf" && netPR) netPR.fit();
+    }
+
+    function initPrGraph() {
+      const fontColor = document.body.classList.contains("dark") ? "#e2e8f0" : "#1e293b";
+      const nodes = PR_GRAPH.nodes.map(n => ({
+        id: n.id,
+        label: n.label,
+        _origLabel: n.label,
+        _raw: n,
+        value: n.value,
+        color: { background: n.cluster_color, border: "#ffffff" },
+        title: `#${n.rank} ${n.label}\nPageRank: ${n.pagerank}\nIn: ${n.in_degree} | Out: ${n.out_degree}`
+      }));
+      const edges = PR_GRAPH.edges.map(e => ({
+        from: e.from,
+        to: e.to,
+        color: { color: "#cbd5e1", highlight: "#2563eb" }
+      }));
+
+      prNodesDS = new vis.DataSet(nodes);
+      prEdgesDS = new vis.DataSet(edges);
+
+      netPR = new vis.Network(
+        document.getElementById("canvas-pr"),
+        { nodes: prNodesDS, edges: prEdgesDS },
+        {
+          nodes: {
+            shape: "dot",
+            borderWidth: 1.8,
+            borderWidthSelected: 3,
+            font: { size: 12, color: fontColor, face: "Segoe UI, system-ui, sans-serif" }
+          },
+          edges: {
+            arrows: { to: { enabled: true, scaleFactor: 0.6 } },
+            smooth: { type: "continuous" }
+          },
+          physics: {
+            forceAtlas2Based: { gravitationalConstant: -60, centralGravity: 0.015, springLength: 150, springConstant: 0.06 },
+            solver: "forceAtlas2Based",
+            stabilization: { iterations: 130 }
+          },
+          interaction: { hover: true, tooltipDelay: 80 }
+        }
+      );
+      netPR.once("stabilizationIterationsDone", () => netPR.fit({ animation: false }));
+      netPR.on("click", params => {
+        if (params.nodes.length === 0) return;
+        const n = prNodesDS.get(params.nodes[0])._raw;
+        document.getElementById("detail-pr").innerHTML =
+          `<h6>#${n.rank} ${n.label}</h6>` +
+          `<div class="mb-2" style="color:var(--text);">${n.title_full}</div>` +
+          `<div class="mb-2" style="word-break:break-all;"><a href="${n.url}" target="_blank" style="color:var(--accent);">${n.url}</a></div>` +
+          `<div class="detail-item"><b>Skor PageRank:</b> ${n.pagerank}</div>` +
+          `<div class="detail-item"><b>In-Degree (tautan masuk):</b> ${n.in_degree}</div>` +
+          `<div class="detail-item"><b>Out-Degree (tautan keluar):</b> ${n.out_degree}</div>` +
+          `<div class="detail-item"><b>Betweenness Centrality:</b> ${n.betweenness}</div>` +
+          `<div class="detail-item"><b>Klaster Komunitas:</b> Klaster ${n.cluster}</div>`;
+      });
+    }
+
+    function updateColorMode() {
+      if (!prNodesDS) return;
+      const mode = document.getElementById("prColorMode").value;
+      prNodesDS.update(prNodesDS.get().map(n => ({
+        id: n.id,
+        color: { background: mode === "cluster" ? n._raw.cluster_color : n._raw.pr_color, border: "#ffffff" }
+      })));
+    }
+
+    function toggleLabels() {
+      if (!prNodesDS) return;
+      const show = document.getElementById("prLabelChk").checked;
+      prNodesDS.update(prNodesDS.get().map(n => ({ id: n.id, label: show ? n._origLabel : "" })));
+    }
+
+    function searchNode(q) {
+      if (!netPR || !prNodesDS) return;
+      const term = q.trim().toLowerCase();
+      if (!term) { netPR.unselectAll(); return; }
+      const hit = prNodesDS.get().find(n => (n._origLabel + " " + n._raw.url).toLowerCase().includes(term));
+      if (hit) {
+        netPR.selectNodes([hit.id]);
+        netPR.focus(hit.id, { scale: 1.2, animation: true });
+      }
+    }
+
+    function filterPrTable(q) {
+      const term = q.trim().toLowerCase();
+      document.querySelectorAll("#tbodyPr tr").forEach(tr => {
+        tr.style.display = tr.innerText.toLowerCase().includes(term) ? "" : "none";
+      });
+    }
+
+    initPrGraph();
+  </script>
+</body>
+
+</html>
