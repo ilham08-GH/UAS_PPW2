@@ -296,12 +296,8 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path) -> dict:
     unique_refs = len(ref_freq)
     refs_ge2_ids = [rid for rid, cnt in ref_freq.items() if cnt >= 2]
 
-    # Ambil metadata untuk semua referensi yang dikutip >= 2x (plus top 150 referensi jika perlu)
-    oa_ids_to_fetch = [rid for rid in refs_ge2_ids if rid.startswith("https://openalex.org/")]
-    if len(oa_ids_to_fetch) < 120:
-        for rid, _ in ref_freq.most_common(120):
-            if rid.startswith("https://openalex.org/") and rid not in oa_ids_to_fetch:
-                oa_ids_to_fetch.append(rid)
+    # Ambil metadata untuk seluruh referensi unik OpenAlex (di-cache agar cepat)
+    oa_ids_to_fetch = [rid for rid in ref_freq.keys() if rid.startswith("https://openalex.org/")]
 
     ref_meta = fetch_openalex_metadata_for_ids(session, oa_ids_to_fetch, cache_dir)
     ref_meta.update(ref_meta_fallback)
@@ -549,6 +545,28 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path) -> dict:
         cited_items.sort(key=lambda x: x["cited_by"], reverse=True)
         paper_citations_detail[pid] = cited_items[:30]
 
+    # =========================================================================
+    # 5. TABEL REFERENSI PER PAPER (Format Excel Dosen: 1 baris = 1 sitasi)
+    # =========================================================================
+    referensi_per_paper = []
+    for p in paper_records:
+        pid = p["paper_id"]
+        for no_ref, rid in enumerate(paper_to_refs[pid], start=1):
+            m = ref_meta.get(rid, {})
+            short_id = rid.replace("https://openalex.org/", "").replace("s2:", "")
+            referensi_per_paper.append({
+                "doi_paper": p["doi"],
+                "judul_paper": p["title"],
+                "no_ref": no_ref,
+                "ref_doi": m.get("doi", ""),
+                "ref_judul": m.get("title", ""),
+                "ref_penulis": m.get("authors", ""),
+                "ref_tahun": m.get("year", ""),
+                "ref_jurnal": m.get("journal", ""),
+                "ref_openalex_id": short_id,
+                "sumber_ref": p["ref_source"],
+            })
+
     generated_at = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
 
     return {
@@ -568,6 +586,7 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path) -> dict:
         "top_cocit_pairs_bar": all_cocit_pairs[:20],
         "top_journals": top_journals[:20],
         "table_cocit_pairs": all_cocit_pairs,  # up to 500
+        "referensi_per_paper": referensi_per_paper,
         "cocit_graph": {
             "nodes": cocit_nodes_payload,
             "edges": cocit_edges_payload,

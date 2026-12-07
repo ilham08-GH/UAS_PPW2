@@ -96,6 +96,20 @@ def export_kositasi():
     )
 
 
+@app.route("/export/referensi_per_paper", methods=["GET"])
+def export_referensi_per_paper():
+    if CURRENT_STATE["data"] is None:
+        load_default_analysis()
+    rows = CURRENT_STATE["data"]["referensi_per_paper"]
+    buf = io.StringIO()
+    pd.DataFrame(rows).to_csv(buf, index=False)
+    return Response(
+        ("\ufeff" + buf.getvalue()).encode("utf-8"),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": "attachment; filename=referensi_per_paper.csv"},
+    )
+
+
 @app.route("/health", methods=["GET"])
 def health():
     return {"status": "ok", "service": "slr-bibliometrik-graf"}

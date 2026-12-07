@@ -734,12 +734,14 @@
                 <div class="panel-sub mb-0" id="tblSub">500 pasangan teratas. Cosine = kositasi / &radic;(sitasi A
                   &times; sitasi B). Klik judul kolom untuk mengurutkan.</div>
               </div>
-              <div class="d-flex gap-2 align-items-center">
+              <div class="d-flex gap-2 align-items-center flex-wrap">
                 <button class="subpill active" id="pillPairs" onclick="switchTableMode('pairs')">Pasangan
                   kositasi</button>
                 <button class="subpill" id="pillJournals" onclick="switchTableMode('journals')">Jurnal kositasi
                   tertinggi</button>
-                <a href="/export/kositasi" class="btn-ghost text-decoration-none">Unduh CSV</a>
+                <button class="subpill" id="pillRefsPerPaper" onclick="switchTableMode('refs')">Referensi per
+                  paper</button>
+                <a href="/export/kositasi" id="btnExportCsv" class="btn-ghost text-decoration-none">Unduh CSV</a>
               </div>
             </div>
 
@@ -777,6 +779,26 @@
                 <tbody id="tbodyJournals"></tbody>
               </table>
             </div>
+
+            <div class="table-responsive" id="wrapRefsTable" style="display:none;">
+              <table class="tbl-clean">
+                <thead>
+                  <tr>
+                    <th>DOI Paper</th>
+                    <th>Judul Paper</th>
+                    <th style="width:55px;">No Ref</th>
+                    <th>Ref DOI</th>
+                    <th>Judul Referensi</th>
+                    <th>Penulis</th>
+                    <th style="width:65px;">Tahun</th>
+                    <th>Jurnal</th>
+                    <th>ID</th>
+                    <th>Sumber</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyRefs"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -789,6 +811,7 @@
     const RAW_BC = {{ r.coupling_graph | tojson }};
     const TABLE_PAIRS = {{ r.table_cocit_pairs | tojson }}.map((p, i) => ({ ...p, idx: i + 1 }));
     const TABLE_JOURNALS = {{ r.top_journals | tojson }};
+    const TABLE_REFS = {{ r.referensi_per_paper | tojson }};
 
     let netCocit = null, cocitNodesDS = null, cocitEdgesDS = null;
     let netCit = null, citNodesDS = null, citEdgesDS = null;
@@ -1078,12 +1101,28 @@
       currentTableMode = mode;
       document.getElementById("pillPairs").classList.toggle("active", mode === "pairs");
       document.getElementById("pillJournals").classList.toggle("active", mode === "journals");
+      document.getElementById("pillRefsPerPaper").classList.toggle("active", mode === "refs");
       document.getElementById("wrapPairsTable").style.display = mode === "pairs" ? "block" : "none";
       document.getElementById("wrapJournalsTable").style.display = mode === "journals" ? "block" : "none";
-      document.getElementById("tblTitle").textContent = mode === "pairs" ? "Pasangan kositasi" : "Jurnal dengan kositasi paling tinggi";
-      document.getElementById("tblSub").textContent = mode === "pairs"
-        ? "500 pasangan teratas. Cosine = kositasi / √(sitasi A × sitasi B). Klik judul kolom untuk mengurutkan."
-        : "Peringkat jurnal sumber referensi berdasarkan total skor ko-sitasi terbobot dan frekuensi sitasi.";
+      document.getElementById("wrapRefsTable").style.display = mode === "refs" ? "block" : "none";
+
+      const expBtn = document.getElementById("btnExportCsv");
+      if (mode === "pairs") {
+        document.getElementById("tblTitle").textContent = "Pasangan kositasi";
+        document.getElementById("tblSub").textContent = "500 pasangan teratas. Cosine = kositasi / √(sitasi A × sitasi B). Klik judul kolom untuk mengurutkan.";
+        expBtn.href = "/export/kositasi";
+        expBtn.textContent = "Unduh CSV";
+      } else if (mode === "journals") {
+        document.getElementById("tblTitle").textContent = "Jurnal dengan kositasi paling tinggi";
+        document.getElementById("tblSub").textContent = "Peringkat jurnal sumber referensi berdasarkan total skor ko-sitasi terbobot dan frekuensi sitasi.";
+        expBtn.href = "/export/kositasi";
+        expBtn.textContent = "Unduh CSV";
+      } else {
+        document.getElementById("tblTitle").textContent = "Referensi per paper";
+        document.getElementById("tblSub").textContent = `Menampilkan hingga 300 baris pertama dari ${TABLE_REFS.length} sitasi (1 baris = 1 referensi yang dikutip). Klik Unduh untuk file lengkap.`;
+        expBtn.href = "/export/referensi_per_paper";
+        expBtn.textContent = "Unduh referensi_per_paper.csv";
+      }
       renderActiveTable();
     }
 
@@ -1127,7 +1166,7 @@
             <td style="text-align:right; font-variant-numeric:tabular-nums;">${Number(r.cosine).toFixed(4)}</td>
           </tr>
         `).join("");
-      } else {
+      } else if (currentTableMode === "journals") {
         const rows = TABLE_JOURNALS.filter(j => !q || j.journal.toLowerCase().includes(q));
         const maxJ = Math.max(1, ...TABLE_JOURNALS.map(x => x.cocit_score));
         document.getElementById("tbodyJournals").innerHTML = rows.map((j, i) => `
@@ -1142,6 +1181,29 @@
                 <span><b>${j.cocit_score}</b></span>
               </div>
             </td>
+          </tr>
+        `).join("");
+      } else {
+        const rows = TABLE_REFS.filter(r =>
+          !q ||
+          (r.doi_paper || "").toLowerCase().includes(q) ||
+          (r.judul_paper || "").toLowerCase().includes(q) ||
+          (r.ref_judul || "").toLowerCase().includes(q) ||
+          (r.ref_penulis || "").toLowerCase().includes(q) ||
+          (r.ref_jurnal || "").toLowerCase().includes(q)
+        ).slice(0, 300);
+        document.getElementById("tbodyRefs").innerHTML = rows.map(r => `
+          <tr>
+            <td><small>${escapeHtml(r.doi_paper)}</small></td>
+            <td><small><b>${escapeHtml((r.judul_paper || "").slice(0, 48))}</b></small></td>
+            <td style="color:var(--muted); text-align:center;">${r.no_ref}</td>
+            <td><small>${escapeHtml(r.ref_doi)}</small></td>
+            <td><small>${escapeHtml((r.ref_judul || "").slice(0, 58))}</small></td>
+            <td><small>${escapeHtml((r.ref_penulis || "").slice(0, 34))}</small></td>
+            <td><small>${escapeHtml(r.ref_tahun)}</small></td>
+            <td><small>${escapeHtml((r.ref_jurnal || "").slice(0, 32))}</small></td>
+            <td><small><code>${escapeHtml(r.ref_openalex_id)}</code></small></td>
+            <td><small>${escapeHtml(r.sumber_ref)}</small></td>
           </tr>
         `).join("");
       }
