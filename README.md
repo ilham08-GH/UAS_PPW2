@@ -19,10 +19,10 @@ Proyek Web App untuk mengekstrak referensi jurnal ilmiah, membangun **Graf Hubun
 
 ## Cara Menjalankan dengan Docker Compose
 
-1. Buka `docker-compose.yml` dan sesuaikan port sebelah kiri (`9001`) dengan nomor urut mahasiswa (misal `9001`, `9002`, `9003`, dst.):
+1. Port pada `docker-compose.yml` sudah diset ke `9012`:
    ```yaml
    ports:
-     - "9001:5000"
+     - "9012:5000"
    ```
 2. Build & jalankan container:
    ```bash
@@ -30,5 +30,5 @@ Proyek Web App untuk mengekstrak referensi jurnal ilmiah, membangun **Graf Hubun
    ```
 3. Akses di browser:
    ```text
-   http://localhost:9001
+   http://localhost:9012
    ```
