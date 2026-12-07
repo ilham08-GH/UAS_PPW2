@@ -519,12 +519,6 @@
           <button class="tab-btn" onclick="switchTab('tabel', this)">Tabel</button>
         </nav>
       </div>
-
-      <div class="sidebar-footer">
-        <div><b>{{ r.meta.total_papers }}</b> paper hasil kueri</div>
-        <div>OA ({{ r.meta.oa_papers }}) &middot; S2 ({{ r.meta.s2_papers }})</div>
-        <div class="mt-1">Dibuat {{ r.meta.generated_at }}</div>
-      </div>
     </aside>
 
     <!-- KONTEN UTAMA KANAN -->
@@ -533,11 +527,6 @@
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
           <div class="d-flex align-items-center gap-2">
             <button class="btn-ghost mobile-menu-btn" type="button" onclick="toggleMobileSidebar()">Menu</button>
-            <div class="app-sub">
-              {{ r.meta.total_papers }} paper hasil kueri &middot;
-              referensi dari OpenAlex ({{ r.meta.oa_papers }}) &amp; Semantic Scholar ({{ r.meta.s2_papers }}) &middot;
-              dibuat {{ r.meta.generated_at }}
-            </div>
           </div>
           <div class="d-flex gap-2 align-items-center">
             <button class="btn-ghost" type="button" onclick="toggleUploadModal()">Unggah CSV</button>
