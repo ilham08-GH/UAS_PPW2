@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analisis Referensi, Jaringan Sitasi &amp; Kositasi</title>
+  <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+  <script src="{{ url_for('static', filename='vis-network.min.js') }}"></script>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.09);
+      --accent-border: rgba(37, 99, 235, 0.25);
+      --canvas-bg: #fafcff;
+      --sidebar-w: 244px;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-subtle: #1e293b;
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.12);
+      --accent-border: rgba(96, 165, 250, 0.35);
+      --canvas-bg: #0d1526;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* SIDEBAR KIRI */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 30;
+    }
+
+    .brand-box {
+      padding: 4px 10px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .brand-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .nav-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 0 10px 6px 10px;
+    }
+
+    .side-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      background: var(--surface-subtle);
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+
+    /* AREA KONTEN KANAN */
+    .content-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 26px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .app-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .btn-ghost {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .mobile-menu-btn {
+      display: none;
+    }
+
+    .sidebar-backdrop {
+      display: none;
+    }
+
+    .upload-drawer {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 26px;
+    }
+
+    .main-wrap {
+      padding: 20px 26px 36px 26px;
+      max-width: 1400px;
+      width: 100%;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 1200px) {
+      .kpi-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 860px) {
+      .mobile-menu-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .sidebar {
+        position: fixed;
+        left: calc(var(--sidebar-w) * -1);
+        top: 0;
+        bottom: 0;
+        height: 100vh;
+        transition: left 0.2s ease;
+      }
+
+      .sidebar.open {
+        left: 0;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+      }
+
+      .sidebar-backdrop.open {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.35);
+        z-index: 25;
+      }
+
+      .topbar {
+        padding: 12px 16px;
+      }
+
+      .main-wrap {
+        padding: 16px 16px 32px 16px;
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .kpi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi-val {
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-lbl {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    .panel-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .panel-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: minmax(175px, 44%) 1fr 38px;
+      align-items: center;
+      gap: 12px;
+      padding: 5.5px 0;
+      font-size: 12.5px;
+    }
+
+    .bar-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+      opacity: 0.88;
+    }
+
+    .bar-num {
+      text-align: right;
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .ctrl-input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 13px;
+      min-width: 230px;
+      outline: none;
+    }
+
+    .ctrl-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .graph-split {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .graph-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .graph-canvas {
+      background: var(--canvas-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      height: 590px;
+      width: 100%;
+    }
+
+    .side-detail {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      height: 590px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .side-detail h6 {
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13.5px;
+      margin-bottom: 6px;
+    }
+
+    .detail-item {
+      border-top: 1px solid var(--border);
+      padding: 8px 0;
+      color: var(--text);
+    }
+
+    .tbl-clean {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .tbl-clean th {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .tbl-clean th:hover {
+      color: var(--text);
+    }
+
+    .tbl-clean td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .tbl-clean tbody tr:hover td {
+      background: var(--accent-soft);
+    }
+
+    .ref-title-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .mini-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .mini-bar {
+      height: 6px;
+      background: var(--accent);
+      border-radius: 999px;
+      opacity: 0.88;
+    }
+
+    .tab-pane-custom {
+      display: none;
+    }
+
+    .tab-pane-custom.active {
+      display: block;
+    }
+
+    .subpill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .subpill:hover {
+      color: var(--text);
+      border-color: var(--accent-border);
+    }
+
+    .subpill.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+
+<body>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+
+  <div class="app-shell">
+    <!-- SIDEBAR NAVIGASI KIRI -->
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <div class="brand-box">
+          <div class="brand-label">Bibliometrik Graf</div>
+          <h1 class="brand-title">Analisis Referensi, Sitasi &amp; Kositasi</h1>
+        </div>
+
+        <div class="nav-group-title">Menu Analisis</div>
+        <nav class="side-nav">
+          <button class="tab-btn active" onclick="switchTab('ringkasan', this)">Ringkasan kositasi</button>
+          <button class="tab-btn" onclick="switchTab('peta', this)">Peta kositasi</button>
+          <button class="tab-btn" onclick="switchTab('jaringan', this)">Jaringan sitasi</button>
+          <button class="tab-btn" onclick="switchTab('kopling', this)">Kopling bibliografis</button>
+          <button class="tab-btn" onclick="switchTab('tabel', this)">Tabel</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div><b>{{ r.meta.total_papers }}</b> paper hasil kueri</div>
+        <div>OA ({{ r.meta.oa_papers }}) &middot; S2 ({{ r.meta.s2_papers }})</div>
+        <div class="mt-1">Dibuat {{ r.meta.generated_at }}</div>
+      </div>
+    </aside>
+
+    <!-- KONTEN UTAMA KANAN -->
+    <div class="content-area">
+      <div class="topbar">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <button class="btn-ghost mobile-menu-btn" type="button" onclick="toggleMobileSidebar()">Menu</button>
+            <div class="app-sub">
+              {{ r.meta.total_papers }} paper hasil kueri &middot;
+              referensi dari OpenAlex ({{ r.meta.oa_papers }}) &amp; Semantic Scholar ({{ r.meta.s2_papers }}) &middot;
+              dibuat {{ r.meta.generated_at }}
+            </div>
+          </div>
+          <div class="d-flex gap-2 align-items-center">
+            <button class="btn-ghost" type="button" onclick="toggleUploadModal()">Unggah CSV</button>
+            <button class="btn-ghost" type="button" onclick="toggleTheme()">Tema</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL/PANEL UPLOAD CSV -->
+      <div id="uploadBox" class="upload-drawer" style="display:none;">
+        <form action="/upload-csv" method="post" enctype="multipart/form-data"
+          class="d-flex flex-wrap gap-2 align-items-center">
+          <span class="small fw-semibold">Unggah file <code>hasil_gabungan.csv</code> baru:</span>
+          <input type="file" name="csv_file" accept=".csv" class="form-control form-control-sm w-auto" required>
+          <button type="submit" class="btn btn-sm btn-primary">Proses</button>
+        </form>
+      </div>
+
+      <div class="main-wrap">
+        {% if error_msg %}
+        <div class="alert alert-danger py-2">{{ error_msg }}</div>
+        {% endif %}
+
+        <!-- TAB 1: RINGKASAN KOSITASI -->
+        <div id="tab-ringkasan" class="tab-pane-custom active">
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-val">{{ r.meta.papers_with_refs }} / {{ r.meta.total_papers }}</div>
+              <div class="kpi-lbl">paper dengan daftar referensi</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val">{{ "{:,}".format(r.meta.total_citations_out).replace(",", ".") }}</div>
+              <div class="kpi-lbl">total sitasi keluar</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val">{{ "{:,}".format(r.meta.unique_refs).replace(",", ".") }}</div>
+              <div class="kpi-lbl">referensi unik</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val">{{ "{:,}".format(r.meta.refs_ge2).replace(",", ".") }}</div>
+              <div class="kpi-lbl">referensi dikutip &ge; 2&times;</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val">{{ "{:,}".format(r.meta.total_cocit_pairs).replace(",", ".") }}</div>
+              <div class="kpi-lbl">pasangan kositasi</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-val">{{ "{:,}".format(r.meta.intra_corpus_citations).replace(",", ".") }}</div>
+              <div class="kpi-lbl">sitasi antar paper korpus</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-lg-6">
+              <div class="panel-card h-100">
+                <div class="panel-title">Referensi paling sering dikutip oleh korpus</div>
+                <div class="panel-sub">Jumlah paper hasil kueri yang mengutip referensi tersebut (20 teratas)</div>
+                {% set max_cit = (r.top_cited_refs[0].cited_by if r.top_cited_refs else 1) %}
+                {% for item in r.top_cited_refs %}
+                <div class="bar-row" title="{{ item.label }} — {{ item.title }}">
+                  <div class="bar-name">{{ item.label }} &mdash; {{ item.title }}</div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: {{ ((item.cited_by / max_cit) * 100) | round(1) }}%;"></div>
+                  </div>
+                  <div class="bar-num">{{ item.cited_by }}</div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div class="col-lg-6">
+              <div class="panel-card h-100">
+                <div class="panel-title">Pasangan referensi yang paling sering dikutip bersama</div>
+                <div class="panel-sub">Kositasi = jumlah paper korpus yang mengutip kedua referensi sekaligus</div>
+                {% set max_pair = (r.top_cocit_pairs_bar[0].kositasi if r.top_cocit_pairs_bar else 1) %}
+                {% for pair in r.top_cocit_pairs_bar %}
+                <div class="bar-row" title="{{ pair.ref1_label }} + {{ pair.ref2_label }}">
+                  <div class="bar-name">{{ pair.ref1_label }} + {{ pair.ref2_label }}</div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: {{ ((pair.kositasi / max_pair) * 100) | round(1) }}%;"></div>
+                  </div>
+                  <div class="bar-num">{{ pair.kositasi }}</div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <!-- RANKING JURNAL KOSITASI TERTINGGI -->
+          <div class="panel-card">
+            <div class="panel-title">Jurnal dengan kositasi paling tinggi</div>
+            <div class="panel-sub">Jurnal sumber referensi yang paling sering dikutip dan muncul bersamaan (ko-sitasi)
+              pada korpus</div>
+            {% set max_j = (r.top_journals[0].cocit_score if r.top_journals else 1) or 1 %}
+            <div class="row">
+              {% for j in r.top_journals[:12] %}
+              <div class="col-md-6">
+                <div class="bar-row" title="{{ j.journal }} ({{ j.citations }} sitasi)">
+                  <div class="bar-name"><b>#{{ loop.index }}</b> {{ j.journal }}</div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: {{ ((j.cocit_score / max_j) * 100) | round(1) }}%;"></div>
+                  </div>
+                  <div class="bar-num" title="Skor ko-sitasi: {{ j.cocit_score }} | Sitasi: {{ j.citations }}">{{
+                    j.cocit_score }}</div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: PETA KOSITASI -->
+        <div id="tab-peta" class="tab-pane-custom">
+          <div class="controls-row">
+            <label class="d-flex align-items-center gap-2">
+              <span>Kositasi minimum</span>
+              <input type="range" id="cocitMinRange" min="1" max="10" value="2" oninput="updateCocitMap()">
+              <span id="cocitMinVal" class="fw-semibold">2</span>
+            </label>
+            <label class="d-flex align-items-center gap-1">
+              <input type="checkbox" id="cocitLabelChk" checked onchange="toggleCocitLabels()">
+              <span>Label</span>
+            </label>
+            <input type="text" id="cocitSearch" class="ctrl-input" placeholder="Cari penulis / judul referensi..."
+              oninput="searchGraph(netCocit, cocitNodesDS, this.value)">
+          </div>
+
+          <div class="graph-split">
+            <div id="canvas-cocit" class="graph-canvas"></div>
+            <div id="detail-cocit" class="side-detail">
+              <p>Klik sebuah referensi untuk melihat referensi lain yang paling sering dikutip bersamanya.</p>
+              <p>Ukuran simpul = jumlah paper korpus yang mengutip. Ketebalan garis = kekuatan kositasi. Warna =
+                klaster.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: JARINGAN SITASI -->
+        <div id="tab-jaringan" class="tab-pane-custom">
+          <div class="controls-row">
+            <label class="d-flex align-items-center gap-1">
+              <input type="checkbox" id="citLabelChk" checked onchange="toggleCitLabels()">
+              <span>Label</span>
+            </label>
+            <label class="d-flex align-items-center gap-1">
+              <input type="checkbox" id="citIntraOnlyChk" onchange="updateCitationMap()">
+              <span>Hanya sitasi antar paper korpus</span>
+            </label>
+            <input type="text" id="citSearch" class="ctrl-input" placeholder="Cari judul / penulis..."
+              oninput="searchGraph(netCit, citNodesDS, this.value)">
+          </div>
+
+          <div class="graph-split">
+            <div id="canvas-cit" class="graph-canvas"></div>
+            <div id="detail-cit" class="side-detail">
+              <p>Simpul biru = paper hasil kueri. Simpul oranye = referensi yang dikutip oleh &ge; 2 paper korpus (maks
+                120). Garis gelap = paper korpus mengutip paper korpus lain.</p>
+              <p>Klik sebuah paper untuk melihat apa yang dikutipnya.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: KOPLING BIBLIOGRAFIS -->
+        <div id="tab-kopling" class="tab-pane-custom">
+          <div class="controls-row">
+            <label class="d-flex align-items-center gap-2">
+              <span>Referensi bersama minimum</span>
+              <input type="range" id="bcMinRange" min="1" max="10" value="2" oninput="updateBcMap()">
+              <span id="bcMinVal" class="fw-semibold">2</span>
+            </label>
+            <label class="d-flex align-items-center gap-1">
+              <input type="checkbox" id="bcLabelChk" onchange="toggleBcLabels()">
+              <span>Label</span>
+            </label>
+            <input type="text" id="bcSearch" class="ctrl-input" placeholder="Cari judul / penulis..."
+              oninput="searchGraph(netBc, bcNodesDS, this.value)">
+          </div>
+
+          <div class="graph-split">
+            <div id="canvas-bc" class="graph-canvas"></div>
+            <div id="detail-bc" class="side-detail">
+              <p>Dua paper hasil kueri terhubung jika mengutip referensi yang sama. Ketebalan = jumlah referensi
+                bersama. Warna = klaster (Louvain).</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: TABEL -->
+        <div id="tab-tabel" class="tab-pane-custom">
+          <div class="panel-card">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+              <div>
+                <div class="panel-title" id="tblTitle">Pasangan kositasi</div>
+                <div class="panel-sub mb-0" id="tblSub">500 pasangan teratas. Cosine = kositasi / &radic;(sitasi A
+                  &times; sitasi B). Klik judul kolom untuk mengurutkan.</div>
+              </div>
+              <div class="d-flex gap-2 align-items-center">
+                <button class="subpill active" id="pillPairs" onclick="switchTableMode('pairs')">Pasangan
+                  kositasi</button>
+                <button class="subpill" id="pillJournals" onclick="switchTableMode('journals')">Jurnal kositasi
+                  tertinggi</button>
+                <a href="/export/kositasi" class="btn-ghost text-decoration-none">Unduh CSV</a>
+              </div>
+            </div>
+
+            <div class="my-3">
+              <input type="text" id="tableFilter" class="ctrl-input" placeholder="Saring..."
+                oninput="renderActiveTable()">
+            </div>
+
+            <div class="table-responsive" id="wrapPairsTable">
+              <table class="tbl-clean">
+                <thead>
+                  <tr>
+                    <th style="width:45px;" onclick="sortPairs('idx')">#</th>
+                    <th onclick="sortPairs('ref1_label')">Referensi A</th>
+                    <th onclick="sortPairs('ref2_label')">Referensi B</th>
+                    <th style="width:160px; text-align:right;" onclick="sortPairs('kositasi')">Kositasi</th>
+                    <th style="width:100px; text-align:right;" onclick="sortPairs('cosine')">Cosine</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyPairs"></tbody>
+              </table>
+            </div>
+
+            <div class="table-responsive" id="wrapJournalsTable" style="display:none;">
+              <table class="tbl-clean">
+                <thead>
+                  <tr>
+                    <th style="width:45px;">#</th>
+                    <th>Nama Jurnal</th>
+                    <th style="text-align:right;">Paper Pengutip</th>
+                    <th style="text-align:right;">Total Sitasi</th>
+                    <th style="width:190px; text-align:right;">Skor Ko-Sitasi</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyJournals"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const RAW_COCIT = {{ r.cocit_graph | tojson }};
+    const RAW_CIT = {{ r.citation_graph | tojson }};
+    const RAW_BC = {{ r.coupling_graph | tojson }};
+    const TABLE_PAIRS = {{ r.table_cocit_pairs | tojson }}.map((p, i) => ({ ...p, idx: i + 1 }));
+    const TABLE_JOURNALS = {{ r.top_journals | tojson }};
+
+    let netCocit = null, cocitNodesDS = null, cocitEdgesDS = null;
+    let netCit = null, citNodesDS = null, citEdgesDS = null;
+    let netBc = null, bcNodesDS = null, bcEdgesDS = null;
+
+    let pairsSortKey = "kositasi";
+    let pairsSortAsc = false;
+    let currentTableMode = "pairs";
+
+    function toggleMobileSidebar(forceState) {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebarBackdrop");
+      const next = typeof forceState === "boolean" ? forceState : !sb.classList.contains("open");
+      sb.classList.toggle("open", next);
+      bd.classList.toggle("open", next);
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle("dark");
+      const fontColor = document.body.classList.contains("dark") ? "#e2e8f0" : "#1e293b";
+      [netCocit, netCit, netBc].forEach(n => {
+        if (n) n.setOptions({ nodes: { font: { color: fontColor } } });
+      });
+    }
+
+    function toggleUploadModal() {
+      const el = document.getElementById("uploadBox");
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-pane-custom").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      btn.classList.add("active");
+      toggleMobileSidebar(false);
+
+      if (name === "peta" && !netCocit) initCocitMap();
+      if (name === "jaringan" && !netCit) initCitationMap();
+      if (name === "kopling" && !netBc) initBcMap();
+      if (name === "peta" && netCocit) netCocit.fit();
+      if (name === "jaringan" && netCit) netCit.fit();
+      if (name === "kopling" && netBc) netBc.fit();
+    }
+
+    function baseVisOpts(directed) {
+      const fontColor = document.body.classList.contains("dark") ? "#e2e8f0" : "#1e293b";
+      return {
+        nodes: {
+          shape: "dot",
+          borderWidth: 1.5,
+          borderWidthSelected: 3,
+          font: { size: 12, color: fontColor, face: "Segoe UI, system-ui, sans-serif" }
+        },
+        edges: {
+          arrows: directed ? { to: { enabled: true, scaleFactor: 0.55 } } : { to: { enabled: false } },
+          smooth: { type: "continuous" }
+        },
+        physics: {
+          forceAtlas2Based: { gravitationalConstant: -45, centralGravity: 0.012, springLength: 130, springConstant: 0.06 },
+          solver: "forceAtlas2Based",
+          stabilization: { iterations: 130 }
+        },
+        interaction: { hover: true, tooltipDelay: 80 }
+      };
+    }
+
+    // ---- 1. PETA KOSITASI ----
+    function buildCocitData() {
+      const minW = parseInt(document.getElementById("cocitMinRange").value, 10);
+      const showLbl = document.getElementById("cocitLabelChk").checked;
+      document.getElementById("cocitMinVal").textContent = minW;
+
+      const filteredEdges = RAW_COCIT.edges
+        .filter(e => e.weight >= minW)
+        .map(e => ({
+          from: e.from, to: e.to,
+          value: e.weight,
+          color: { color: "#cbd5e1", highlight: "#2563eb" },
+          title: `Kositasi: ${e.weight} | Cosine: ${e.cosine}`
+        }));
+
+      const activeIds = new Set();
+      filteredEdges.forEach(e => { activeIds.add(e.from); activeIds.add(e.to); });
+
+      const maxCit = Math.max(1, ...RAW_COCIT.nodes.map(n => n.cited_by));
+      const nodes = RAW_COCIT.nodes
+        .filter(n => activeIds.has(n.id) || minW <= 1)
+        .map(n => ({
+          id: n.id,
+          label: showLbl ? n.label : "",
+          _origLabel: n.label,
+          _raw: n,
+          value: 10 + 26 * (n.cited_by / maxCit),
+          color: { background: n.color, border: "#ffffff" },
+          title: `${n.label}\n${n.title_full}\nDikutip oleh ${n.cited_by} paper`
+        }));
+      return { nodes, edges: filteredEdges };
+    }
+
+    function initCocitMap() {
+      const d = buildCocitData();
+      cocitNodesDS = new vis.DataSet(d.nodes);
+      cocitEdgesDS = new vis.DataSet(d.edges);
+      netCocit = new vis.Network(document.getElementById("canvas-cocit"), { nodes: cocitNodesDS, edges: cocitEdgesDS }, baseVisOpts(false));
+      netCocit.once("stabilizationIterationsDone", () => netCocit.fit({ animation: false }));
+      netCocit.on("click", params => {
+        if (params.nodes.length === 0) return;
+        const nid = params.nodes[0];
+        const node = cocitNodesDS.get(nid)._raw;
+        const partners = TABLE_PAIRS.filter(p => p.ref1_id === nid || p.ref2_id === nid)
+          .slice(0, 20)
+          .map(p => {
+            const other = p.ref1_id === nid ? p.ref2_label : p.ref1_label;
+            const otitle = p.ref1_id === nid ? p.ref2_title : p.ref1_title;
+            return `<div class="detail-item"><b>${other}</b> <span class="badge bg-primary float-end">${p.kositasi}x (cos ${p.cosine})</span><div class="ref-title-sub">${otitle}</div></div>`;
+          }).join("");
+
+        document.getElementById("detail-cocit").innerHTML =
+          `<h6>${node.label}</h6>` +
+          `<div class="mb-2 text-body">${node.title_full}</div>` +
+          `<div class="mb-2">Jurnal: <b>${node.journal}</b> &middot; Dikutip: <b>${node.cited_by} paper</b> &middot; Klaster ${node.cluster + 1}</div>` +
+          `<div class="fw-semibold text-body mb-1">Sering dikutip bersama dengan:</div>` +
+          (partners || "<div>Tidak ada pasangan pada ambang saat ini.</div>");
+      });
+    }
+
+    function updateCocitMap() {
+      if (!netCocit) return;
+      const d = buildCocitData();
+      cocitNodesDS.clear(); cocitNodesDS.add(d.nodes);
+      cocitEdgesDS.clear(); cocitEdgesDS.add(d.edges);
+    }
+
+    function toggleCocitLabels() {
+      if (!cocitNodesDS) return;
+      const show = document.getElementById("cocitLabelChk").checked;
+      cocitNodesDS.update(cocitNodesDS.get().map(n => ({ id: n.id, label: show ? n._origLabel : "" })));
+    }
+
+    // ---- 2. JARINGAN SITASI ----
+    function buildCitData() {
+      const showLbl = document.getElementById("citLabelChk").checked;
+      const intraOnly = document.getElementById("citIntraOnlyChk").checked;
+
+      const edges = RAW_CIT.edges
+        .filter(e => !intraOnly || e.edge_type === "intra")
+        .map(e => ({
+          from: e.from, to: e.to,
+          color: { color: e.edge_type === "intra" ? "#334155" : "#cbd5e1", highlight: "#2563eb" },
+          width: e.edge_type === "intra" ? 2.2 : 0.8
+        }));
+
+      const nodes = RAW_CIT.nodes
+        .filter(n => !intraOnly || n.node_type === "corpus")
+        .map(n => ({
+          id: n.id,
+          label: showLbl ? n.label : "",
+          _origLabel: n.label,
+          _raw: n,
+          size: n.node_type === "corpus" ? 13 : 9,
+          color: { background: n.color, border: "#ffffff" },
+          title: `${n.label}\n${n.title_full}`
+        }));
+      return { nodes, edges };
+    }
+
+    function initCitationMap() {
+      const d = buildCitData();
+      citNodesDS = new vis.DataSet(d.nodes);
+      citEdgesDS = new vis.DataSet(d.edges);
+      netCit = new vis.Network(document.getElementById("canvas-cit"), { nodes: citNodesDS, edges: citEdgesDS }, baseVisOpts(true));
+      netCit.once("stabilizationIterationsDone", () => netCit.fit({ animation: false }));
+      netCit.on("click", params => {
+        if (params.nodes.length === 0) return;
+        const nid = params.nodes[0];
+        const node = citNodesDS.get(nid)._raw;
+        let html = `<h6>${node.label}</h6><div class="mb-2 text-body">${node.title_full}</div><div>Jurnal: <b>${node.journal}</b></div>`;
+        if (node.node_type === "corpus") {
+          const cites = RAW_CIT.paper_citations[nid] || [];
+          html += `<div class="fw-semibold text-body mt-2 mb-1">Mengutip (${cites.length} referensi kunci):</div>`;
+          html += cites.map(c => `<div class="detail-item"><b>${c.label}</b><div class="ref-title-sub">${c.title}</div></div>`).join("");
+        } else {
+          html += `<div class="mt-2">Dikutip oleh <b>${node.cited_by}</b> paper dalam korpus.</div>`;
+        }
+        document.getElementById("detail-cit").innerHTML = html;
+      });
+    }
+
+    function updateCitationMap() {
+      if (!netCit) return;
+      const d = buildCitData();
+      citNodesDS.clear(); citNodesDS.add(d.nodes);
+      citEdgesDS.clear(); citEdgesDS.add(d.edges);
+    }
+
+    function toggleCitLabels() {
+      if (!citNodesDS) return;
+      const show = document.getElementById("citLabelChk").checked;
+      citNodesDS.update(citNodesDS.get().map(n => ({ id: n.id, label: show ? n._origLabel : "" })));
+    }
+
+    // ---- 3. KOPLING BIBLIOGRAFIS ----
+    function buildBcData() {
+      const minW = parseInt(document.getElementById("bcMinRange").value, 10);
+      const showLbl = document.getElementById("bcLabelChk").checked;
+      document.getElementById("bcMinVal").textContent = minW;
+
+      const edges = RAW_BC.edges
+        .filter(e => e.weight >= minW)
+        .map(e => ({
+          from: e.from, to: e.to,
+          value: e.weight,
+          _raw: e,
+          color: { color: "#cbd5e1", highlight: "#2563eb" },
+          title: `${e.weight} referensi bersama`
+        }));
+
+      const maxDeg = Math.max(1, ...RAW_BC.nodes.map(n => n.degree));
+      const nodes = RAW_BC.nodes.map(n => ({
+        id: n.id,
+        label: showLbl ? n.label : "",
+        _origLabel: n.label,
+        _raw: n,
+        value: 10 + 22 * (n.degree / maxDeg),
+        color: { background: n.color, border: "#ffffff" },
+        title: `${n.label}\n${n.title_full}\nRef. terekstrak: ${n.ref_count}`
+      }));
+      return { nodes, edges };
+    }
+
+    function initBcMap() {
+      const d = buildBcData();
+      bcNodesDS = new vis.DataSet(d.nodes);
+      bcEdgesDS = new vis.DataSet(d.edges);
+      netBc = new vis.Network(document.getElementById("canvas-bc"), { nodes: bcNodesDS, edges: bcEdgesDS }, baseVisOpts(false));
+      netBc.once("stabilizationIterationsDone", () => netBc.fit({ animation: false }));
+      netBc.on("click", params => {
+        if (params.nodes.length === 0) return;
+        const nid = params.nodes[0];
+        const node = bcNodesDS.get(nid)._raw;
+        const conns = RAW_BC.edges
+          .filter(e => e.from === nid || e.to === nid)
+          .sort((a, b) => b.weight - a.weight)
+          .slice(0, 15)
+          .map(e => {
+            const otherId = e.from === nid ? e.to : e.from;
+            const otherNode = RAW_BC.nodes.find(x => x.id === otherId);
+            return `<div class="detail-item"><b>${otherNode ? otherNode.label : otherId}</b> <span class="badge bg-secondary float-end">${e.weight} ref</span><div class="ref-title-sub">Contoh bersama: ${(e.shared_sample || []).slice(0, 3).join(", ")}</div></div>`;
+          }).join("");
+
+        document.getElementById("detail-bc").innerHTML =
+          `<h6>${node.label}</h6>` +
+          `<div class="mb-2 text-body">${node.title_full}</div>` +
+          `<div class="mb-2">Klaster ${node.cluster + 1} &middot; Ref. terekstrak: <b>${node.ref_count}</b></div>` +
+          `<div class="fw-semibold text-body mb-1">Terhubung dengan paper korpus:</div>` +
+          (conns || "<div>Tidak ada koneksi pada ambang saat ini.</div>");
+      });
+    }
+
+    function updateBcMap() {
+      if (!netBc) return;
+      const d = buildBcData();
+      bcNodesDS.clear(); bcNodesDS.add(d.nodes);
+      bcEdgesDS.clear(); bcEdgesDS.add(d.edges);
+    }
+
+    function toggleBcLabels() {
+      if (!bcNodesDS) return;
+      const show = document.getElementById("bcLabelChk").checked;
+      bcNodesDS.update(bcNodesDS.get().map(n => ({ id: n.id, label: show ? n._origLabel : "" })));
+    }
+
+    function searchGraph(net, nodesDS, q) {
+      if (!net || !nodesDS) return;
+      const term = q.trim().toLowerCase();
+      if (!term) { net.unselectAll(); return; }
+      const hit = nodesDS.get().find(n => (n._origLabel + " " + (n._raw?.title_full || "")).toLowerCase().includes(term));
+      if (hit) {
+        net.selectNodes([hit.id]);
+        net.focus(hit.id, { scale: 1.25, animation: true });
+      }
+    }
+
+    // ---- 4. TABEL ----
+    function switchTableMode(mode) {
+      currentTableMode = mode;
+      document.getElementById("pillPairs").classList.toggle("active", mode === "pairs");
+      document.getElementById("pillJournals").classList.toggle("active", mode === "journals");
+      document.getElementById("wrapPairsTable").style.display = mode === "pairs" ? "block" : "none";
+      document.getElementById("wrapJournalsTable").style.display = mode === "journals" ? "block" : "none";
+      document.getElementById("tblTitle").textContent = mode === "pairs" ? "Pasangan kositasi" : "Jurnal dengan kositasi paling tinggi";
+      document.getElementById("tblSub").textContent = mode === "pairs"
+        ? "500 pasangan teratas. Cosine = kositasi / √(sitasi A × sitasi B). Klik judul kolom untuk mengurutkan."
+        : "Peringkat jurnal sumber referensi berdasarkan total skor ko-sitasi terbobot dan frekuensi sitasi.";
+      renderActiveTable();
+    }
+
+    function sortPairs(key) {
+      if (pairsSortKey === key) pairsSortAsc = !pairsSortAsc;
+      else { pairsSortKey = key; pairsSortAsc = key.includes("label") || key === "idx"; }
+      renderActiveTable();
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function renderActiveTable() {
+      const q = (document.getElementById("tableFilter").value || "").trim().toLowerCase();
+      if (currentTableMode === "pairs") {
+        let rows = TABLE_PAIRS.filter(r =>
+          !q ||
+          r.ref1_label.toLowerCase().includes(q) ||
+          r.ref1_title.toLowerCase().includes(q) ||
+          r.ref2_label.toLowerCase().includes(q) ||
+          r.ref2_title.toLowerCase().includes(q)
+        );
+        rows.sort((a, b) => {
+          const va = a[pairsSortKey], vb = b[pairsSortKey];
+          if (typeof va === "number") return pairsSortAsc ? va - vb : vb - va;
+          return pairsSortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+        });
+        const maxK = Math.max(1, ...TABLE_PAIRS.map(x => x.kositasi));
+        document.getElementById("tbodyPairs").innerHTML = rows.map((r, i) => `
+          <tr>
+            <td style="color:var(--muted);">${i + 1}</td>
+            <td><b>${escapeHtml(r.ref1_label)}</b><div class="ref-title-sub">${escapeHtml(r.ref1_title)}</div></td>
+            <td><b>${escapeHtml(r.ref2_label)}</b><div class="ref-title-sub">${escapeHtml(r.ref2_title)}</div></td>
+            <td style="text-align:right;">
+              <div class="mini-bar-wrap">
+                <div class="mini-bar" style="width:${Math.round((r.kositasi / maxK) * 80)}px;"></div>
+                <span>${r.kositasi}</span>
+              </div>
+            </td>
+            <td style="text-align:right; font-variant-numeric:tabular-nums;">${Number(r.cosine).toFixed(4)}</td>
+          </tr>
+        `).join("");
+      } else {
+        const rows = TABLE_JOURNALS.filter(j => !q || j.journal.toLowerCase().includes(q));
+        const maxJ = Math.max(1, ...TABLE_JOURNALS.map(x => x.cocit_score));
+        document.getElementById("tbodyJournals").innerHTML = rows.map((j, i) => `
+          <tr>
+            <td style="color:var(--muted);">${i + 1}</td>
+            <td><b>${escapeHtml(j.journal)}</b></td>
+            <td style="text-align:right;">${j.citing_papers} paper</td>
+            <td style="text-align:right;">${j.citations}</td>
+            <td style="text-align:right;">
+              <div class="mini-bar-wrap">
+                <div class="mini-bar" style="width:${Math.round((j.cocit_score / maxJ) * 90)}px;"></div>
+                <span><b>${j.cocit_score}</b></span>
+              </div>
+            </td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    renderActiveTable();
+  </script>
+</body>
+
+</html>
