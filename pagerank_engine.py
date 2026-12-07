@@ -20,8 +20,18 @@ from urllib3.util.retry import Retry
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 CLUSTER_COLORS = [
-    "#2563eb", "#f97316", "#10b981", "#eab308",
-    "#8b5cf6", "#06b6d4", "#ec4899", "#b85d38",
+    "#b85d38",  # Rust Terracotta
+    "#3b6e5c",  # Industrial Forest Green
+    "#d48c29",  # Mustard Ochre
+    "#2f5266",  # Slate Petrol
+    "#8c3f4d",  # Faded Crimson
+    "#6b5b3e",  # Olive Bark
+    "#4a6b82",  # Steel Blue
+    "#a35c37",  # Burnt Sienna
+    "#526b44",  # Moss Stamp
+    "#7a496b",  # Vintage Plum
+    "#9c6b30",  # Raw Umber
+    "#3d5a58",  # Deep Teal
 ]
 
 
@@ -236,18 +246,25 @@ def build_pagerank_payload(G: nx.DiGraph, titles: dict, seed_url: str, damping: 
             "cluster": cid + 1,
         })
 
-    # Vis.js payload (menyediakan warna klaster dan warna gradasi PageRank)
+    # Vis.js payload (palet tinta cetak industrial di atas kardus seperti NODECRAFT)
+    top3_urls = {r["url"] for r in ranking_rows[:3]}
+    top5_urls = {r["url"] for r in ranking_rows[:5]}
+    top1_url = ranking_rows[0]["url"] if ranking_rows else seed_url
+
     vis_nodes = []
     for row in ranking_rows:
         url = row["url"]
         score = row["pagerank"]
         cid = row["cluster"] - 1
         norm_score = (score - min_pr) / (max_pr - min_pr) if max_pr > min_pr else 0.5
-        # Gradasi biru terang ke biru gelap sesuai skor PageRank
-        r_col = int(191 - norm_score * (191 - 29))
-        g_col = int(219 - norm_score * (219 - 78))
-        b_col = int(254 - norm_score * (254 - 216))
+        # Gradasi kraft -> terracotta sesuai skor PageRank di NODECRAFT
+        r_col = int(214 - norm_score * 120)
+        g_col = int(188 - norm_score * 115)
+        b_col = int(151 - norm_score * 110)
         pr_color = f"rgb({r_col},{g_col},{b_col})"
+
+        is_anchor = (url == top1_url or url == seed_url)
+        cluster_bg = "#1f1a16" if is_anchor else CLUSTER_COLORS[cid % len(CLUSTER_COLORS)]
 
         vis_nodes.append({
             "id": url,
@@ -260,12 +277,18 @@ def build_pagerank_payload(G: nx.DiGraph, titles: dict, seed_url: str, damping: 
             "out_degree": row["out_degree"],
             "betweenness": row["betweenness"],
             "cluster": row["cluster"],
-            "value": 12 + 28 * (score / max_pr if max_pr > 0 else 0.5),
-            "cluster_color": "#0f172a" if row["rank"] == 1 else CLUSTER_COLORS[cid % len(CLUSTER_COLORS)],
-            "pr_color": pr_color,
+            "is_anchor": is_anchor,
+            "is_top3": url in top3_urls,
+            "is_top5": url in top5_urls,
+            "base_size": round(14 + (norm_score ** 0.8) * 45, 2),
+            "cluster_color": cluster_bg,
+            "pr_color": "#1f1a16" if is_anchor else pr_color,
         })
 
-    vis_edges = [{"from": u, "to": v} for u, v in G.edges()]
+    vis_edges = [
+        {"from": u, "to": v, "is_highlight": v in top3_urls}
+        for u, v in G.edges()
+    ]
 
     top1 = ranking_rows[0] if ranking_rows else {"name": "-", "pagerank": 0.0, "url": "-"}
     return {

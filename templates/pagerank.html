@@ -4,458 +4,612 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Web Crawling, Citation Graph &amp; PageRank — UAS PPW</title>
-  <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+  <title>NODECRAFT — Web Crawling, Citation Graph &amp; PageRank</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@500;700;800&display=swap" rel="stylesheet">
   <script src="{{ url_for('static', filename='vis-network.min.js') }}"></script>
   <style>
-    :root {
-      --bg: #f6f8fb;
-      --surface: #ffffff;
-      --surface-subtle: #f1f5f9;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --muted: #64748b;
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.09);
-      --accent-border: rgba(37, 99, 235, 0.25);
-      --canvas-bg: #fafcff;
-      --sidebar-w: 244px;
-    }
-
-    body.dark {
-      --bg: #0b1120;
-      --surface: #111827;
-      --surface-subtle: #1e293b;
-      --border: #1f2937;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #60a5fa;
-      --accent-soft: rgba(96, 165, 250, 0.12);
-      --accent-border: rgba(96, 165, 250, 0.35);
-      --canvas-bg: #0d1526;
-    }
-
     * { box-sizing: border-box; }
     body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 14px;
-      line-height: 1.5;
+      background-color: #e6dac8;
+      background-image: radial-gradient(#bfae96 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: #1f1a16;
+      font-family: 'Work Sans', system-ui, sans-serif;
       margin: 0;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      padding: 0;
     }
-    .app-shell { display: flex; min-height: 100vh; }
-    .sidebar {
-      width: var(--sidebar-w);
-      flex-shrink: 0;
-      background: var(--surface);
-      border-right: 1px solid var(--border);
-      padding: 20px 14px;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
+
+    /* TOP SWITCHER HALAMAN (MULTI-PAGE 1 PORT) */
+    .top-nav-bar {
+      background-color: #d6bc97;
+      border-bottom: 3px solid #1f1a16;
+      padding: 10px 24px;
       display: flex;
-      flex-direction: column;
       justify-content: space-between;
-      z-index: 30;
-    }
-    .brand-box {
-      padding: 4px 10px 16px 10px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-    .brand-label {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--accent);
-      margin-bottom: 4px;
-    }
-    .brand-title { font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--text); margin: 0; }
-    .nav-group-title {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      padding: 0 10px 6px 10px;
-    }
-    .side-nav { display: flex; flex-direction: column; gap: 4px; }
-    .tab-btn {
-      width: 100%;
-      text-align: left;
-      background: none;
-      border: 1px solid transparent;
-      border-radius: 9px;
-      padding: 9px 12px;
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--muted);
-      cursor: pointer;
-      transition: all 0.15s ease;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .tab-btn:hover { color: var(--text); background: var(--surface-subtle); }
-    .tab-btn.active {
-      color: var(--accent);
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-      font-weight: 600;
-    }
-    .content-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .topbar {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 26px;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .app-sub { font-size: 13px; color: var(--muted); margin: 0; }
-    .btn-ghost {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      padding: 6px 13px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
-    .mobile-menu-btn { display: none; }
-    .sidebar-backdrop { display: none; }
-    @media (max-width: 900px) {
-      .sidebar {
-        position: fixed;
-        left: -260px;
-        top: 0;
-        bottom: 0;
-        transition: left 0.22s ease;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
-      }
-      .sidebar.open { left: 0; }
-      .sidebar-backdrop.open {
-        display: block;
-        position: fixed;
-        inset: 0;
-        background: rgba(15, 23, 42, 0.45);
-        z-index: 25;
-      }
-      .mobile-menu-btn { display: inline-flex; align-items: center; }
-    }
-    .main-wrap { padding: 22px 26px 40px 26px; }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
-    @media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
-    .kpi-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px;
-    }
-    .kpi-val { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
-    .kpi-lbl { font-size: 12px; color: var(--muted); margin-top: 5px; }
-    .panel-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px 22px;
-    }
-    .panel-title { font-size: 15px; font-weight: 600; margin-bottom: 2px; color: var(--text); }
-    .panel-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
-    .controls-row {
-      display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 14px;
-      margin-bottom: 14px;
-      padding: 12px 16px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      font-size: 13px;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
     }
-    .ctrl-input {
-      background: var(--surface-subtle);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 11px;
-      font-size: 13px;
-      min-width: 220px;
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .nav-pill {
+      display: inline-block;
+      text-decoration: none;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 6px 14px;
+      border: 2px solid #1f1a16;
+      background-color: #f4ece1;
+      color: #1f1a16;
+      box-shadow: 3px 3px 0px #1f1a16;
+      transition: all 0.1s ease;
+    }
+    .nav-pill:hover {
+      transform: translate(1px, 1px);
+      box-shadow: 2px 2px 0px #1f1a16;
+    }
+    .nav-pill.active {
+      background-color: #b85d38;
+      color: #f4ece1;
+    }
+
+    .container-main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 28px 24px 54px 24px;
+    }
+
+    /* HEADER KARDUS DENGAN LAKBAN */
+    .cardboard-header {
+      background-color: #d6bc97;
+      border: 3px solid #1f1a16;
+      box-shadow: 7px 7px 0px #1f1a16;
+      padding: 24px 28px;
+      margin-bottom: 24px;
+      position: relative;
+      text-align: center;
+    }
+    .cardboard-header::before {
+      content: "UAS PPW";
+      position: absolute;
+      top: -14px;
+      right: 28px;
+      background-color: #b85d38;
+      color: #f7f1e5;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      padding: 4px 12px;
+      border: 2px solid #1f1a16;
+      transform: rotate(1.5deg);
+    }
+    .main-title {
+      font-family: 'Space Mono', monospace;
+      font-size: 2.1rem;
+      font-weight: 700;
+      color: #1f1a16;
+      text-transform: uppercase;
+      letter-spacing: -1px;
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    /* FORM CRAWLING */
+    .form-grid-top {
+      display: grid;
+      grid-template-columns: 3fr 2fr;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+    .form-grid-sliders {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 820px) {
+      .form-grid-top, .form-grid-sliders { grid-template-columns: 1fr; }
+    }
+    .field-lbl {
+      display: block;
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      color: #1f1a16;
+    }
+    .cardboard-input {
+      width: 100%;
+      background-color: #f4ece1;
+      border: 2px solid #1f1a16;
+      color: #1f1a16;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.9rem;
+      padding: 9px 12px;
+      box-shadow: 3px 3px 0px #1f1a16;
       outline: none;
     }
-    .ctrl-input:focus { border-color: var(--accent); background: var(--surface); }
-    .graph-split { display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
-    @media (max-width: 1024px) { .graph-split { grid-template-columns: 1fr; } }
-    .graph-canvas {
-      background: var(--canvas-bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      height: 580px;
-      width: 100%;
-    }
-    .side-detail {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      height: 580px;
-      overflow-y: auto;
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .side-detail h6 { color: var(--text); font-weight: 600; font-size: 14px; margin-bottom: 8px; }
-    .detail-item { border-top: 1px solid var(--border); padding: 8px 0; color: var(--text); }
-    .bar-row {
-      display: grid;
-      grid-template-columns: minmax(190px, 38%) 1fr 68px;
+    .cardboard-input:focus { background-color: #fbf7f1; }
+    .range-wrap {
+      background-color: #f4ece1;
+      border: 2px solid #1f1a16;
+      box-shadow: 3px 3px 0px #1f1a16;
+      padding: 8px 12px;
+      display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 6px 0;
-      font-size: 12.5px;
+      gap: 10px;
     }
-    .bar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
-    .bar-track {
-      width: 100%;
-      height: 10px;
-      background: var(--surface-subtle);
-      border-radius: 999px;
+    .range-wrap input[type="range"] { flex: 1; accent-color: #b85d38; }
+    .range-val {
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      color: #b85d38;
+      min-width: 40px;
+      text-align: right;
+    }
+
+    .btn-kraft {
+      background-color: #b85d38;
+      color: #f4ece1;
+      border: 3px solid #1f1a16;
+      box-shadow: 5px 5px 0px #1f1a16;
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 0.92rem;
+      text-transform: uppercase;
+      padding: 11px 18px;
+      cursor: pointer;
+      transition: all 0.1s ease;
+      text-decoration: none;
+      display: inline-block;
+      text-align: center;
+    }
+    .btn-kraft:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 3px 3px 0px #1f1a16;
+      background-color: #9e4b2a;
+    }
+    .btn-kraft-secondary {
+      background-color: #d6bc97;
+      color: #1f1a16;
+      border: 2px solid #1f1a16;
+      box-shadow: 3px 3px 0px #1f1a16;
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      padding: 7px 14px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn-kraft-secondary:hover { background-color: #cbb08a; }
+
+    /* ALERT BOX */
+    .alert-kraft {
+      background-color: #f4ece1;
+      border: 3px solid #1f1a16;
+      box-shadow: 4px 4px 0px #1f1a16;
+      padding: 11px 16px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.85rem;
+      margin: 14px 0;
+    }
+    .alert-kraft.err { border-left: 8px solid #a63429; }
+    .alert-kraft.ok { border-left: 8px solid #3b6e5c; }
+
+    /* 5 KARTU METRIK */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin: 22px 0;
+    }
+    @media (max-width: 1024px) { .metrics-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+    .metric-card {
+      background-color: #f4ece1;
+      border: 3px solid #1f1a16;
+      box-shadow: 5px 5px 0px #1f1a16;
+      padding: 16px 14px;
+      position: relative;
+      transition: transform 0.1s ease;
+    }
+    .metric-card:hover { transform: translate(-2px, -2px); box-shadow: 7px 7px 0px #1f1a16; }
+    .metric-card::after {
+      content: "";
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 8px;
+      height: 8px;
+      background-color: #1f1a16;
+    }
+    .metric-val {
+      font-family: 'Space Mono', monospace;
+      font-size: 1.65rem;
+      font-weight: 700;
+      color: #b85d38;
+      line-height: 1.2;
+    }
+    .metric-lbl {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.76rem;
+      color: #1f1a16;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-top: 4px;
+      white-space: nowrap;
       overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
-    .bar-num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .tbl-clean { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .tbl-clean th {
-      text-align: left;
-      padding: 9px 10px;
-      border-bottom: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
+
+    /* TAB FOLDER KARDUS */
+    .folder-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 5;
     }
-    .tbl-clean td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
-    .tbl-clean tbody tr:hover td { background: var(--accent-soft); }
-    .tab-pane-custom { display: none; }
-    .tab-pane-custom.active { display: block; }
+    .folder-tab-btn {
+      background-color: #d6bc97;
+      border: 3px solid #1f1a16;
+      padding: 10px 18px;
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: #1f1a16;
+      cursor: pointer;
+      box-shadow: 4px 4px 0px #1f1a16;
+      transition: all 0.1s ease;
+    }
+    .folder-tab-btn:hover { background-color: #cbb08a; transform: translate(-1px, -1px); }
+    .folder-tab-btn.active {
+      background-color: #f4ece1;
+      color: #b85d38;
+      border-bottom: 3px solid #f4ece1;
+      transform: translateY(3px);
+      box-shadow: 4px -2px 0px #1f1a16;
+      font-weight: 800;
+    }
+    .folder-panel {
+      background-color: #f4ece1;
+      border: 3px solid #1f1a16;
+      box-shadow: 7px 7px 0px #1f1a16;
+      padding: 24px 22px;
+      position: relative;
+      z-index: 2;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    /* KONTROL GRAF */
+    .graph-controls {
+      display: grid;
+      grid-template-columns: 3fr 2fr 2fr 2.5fr;
+      gap: 14px;
+      margin-bottom: 14px;
+      align-items: end;
+    }
+    @media (max-width: 960px) { .graph-controls { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 560px) { .graph-controls { grid-template-columns: 1fr; } }
+    .chk-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+
+    /* KONTAINER GRAF */
+    .graph-container {
+      border: 3px solid #1f1a16;
+      background-color: #f4ece1;
+      padding: 6px;
+      box-shadow: 7px 7px 0px #1f1a16;
+      margin-bottom: 16px;
+    }
+    #mynetwork {
+      width: 100%;
+      height: 680px;
+      background-color: #f4ece1;
+    }
+
+    /* TOOLTIP VIS.JS CARDBOARD */
+    div.vis-tooltip {
+      position: absolute !important;
+      background-color: #f4ece1 !important;
+      color: #1f1a16 !important;
+      border: 2px solid #1f1a16 !important;
+      box-shadow: 4px 4px 0px #1f1a16 !important;
+      padding: 10px 14px !important;
+      font-family: 'Space Mono', monospace, sans-serif !important;
+      font-size: 11.5px !important;
+      font-weight: 500 !important;
+      line-height: 1.55 !important;
+      white-space: pre-line !important;
+      border-radius: 0px !important;
+      z-index: 999999 !important;
+      pointer-events: none !important;
+      max-width: 440px !important;
+      word-break: break-all !important;
+    }
+
+    /* TABEL CARDBOARD */
+    .cardboard-table-wrap {
+      border: 3px solid #1f1a16;
+      box-shadow: 6px 6px 0px #1f1a16;
+      background-color: #f4ece1;
+      overflow-x: auto;
+      margin-top: 14px;
+      margin-bottom: 24px;
+    }
+    table.cardboard-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'Work Sans', sans-serif;
+      font-size: 0.88rem;
+      background-color: #f4ece1;
+      color: #1f1a16;
+    }
+    table.cardboard-table th {
+      background-color: #d6bc97;
+      color: #1f1a16;
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 0.82rem;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      border-bottom: 3px solid #1f1a16;
+      border-right: 1.5px solid #1f1a16;
+      padding: 12px 14px;
+      white-space: nowrap;
+    }
+    table.cardboard-table th:last-child { border-right: none; }
+    table.cardboard-table td {
+      padding: 10px 14px;
+      border-bottom: 1.5px solid #1f1a16;
+      border-right: 1.5px solid #1f1a16;
+      vertical-align: middle;
+    }
+    table.cardboard-table td:last-child { border-right: none; }
+    table.cardboard-table tbody tr:nth-child(even) { background-color: #ede2d3; }
+    table.cardboard-table tbody tr:nth-child(odd) { background-color: #f4ece1; }
+    table.cardboard-table tbody tr:hover { background-color: #e3d0b8; }
+    table.cardboard-table tbody tr:last-child td { border-bottom: none; }
+
+    /* BAR CHART CARDBOARD */
+    .chart-box {
+      border: 3px solid #1f1a16;
+      background-color: #f4ece1;
+      box-shadow: 6px 6px 0px #1f1a16;
+      padding: 18px 20px;
+    }
+    .cb-row {
+      display: grid;
+      grid-template-columns: 210px 1fr 70px;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 10px;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    @media (max-width: 640px) { .cb-row { grid-template-columns: 120px 1fr 56px; } }
+    .cb-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+    .cb-track {
+      height: 22px;
+      border: 2px solid #1f1a16;
+      background-color: #ede2d3;
+      position: relative;
+    }
+    .cb-fill { height: 100%; background-color: #b85d38; }
+    .cb-val { text-align: left; }
   </style>
 </head>
 
 <body>
-  <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+  <!-- BAR NAVIGASI MULTI-PAGE (1 PORT) -->
+  <div class="top-nav-bar">
+    <div class="nav-links">
+      <a href="/" class="nav-pill">1. Analisis Kositasi SLR</a>
+      <a href="/pagerank" class="nav-pill active">2. Web Crawling &amp; PageRank</a>
+    </div>
+    <div class="nav-links">
+      <a href="/export/pagerank" class="btn-kraft-secondary">Unduh CSV</a>
+      <form action="/pagerank/reset" method="post" style="margin:0;">
+        <button type="submit" class="btn-kraft-secondary">Reset Dataset UTM</button>
+      </form>
+    </div>
+  </div>
 
-  <div class="app-shell">
-    <!-- SIDEBAR NAVIGASI KIRI -->
-    <aside id="sidebar" class="sidebar">
-      <div>
-        <div class="brand-box">
-          <div class="brand-label">UAS PPW</div>
-          <h1 class="brand-title">Web Structure Mining &amp; PageRank</h1>
+  <div class="container-main">
+    <!-- HEADER KARDUS DENGAN LAKBAN -->
+    <div class="cardboard-header">
+      <div class="main-title">[ NodeCraft ]</div>
+    </div>
+
+    <!-- PANEL PENGATURAN & FORM CRAWLING -->
+    <form action="/pagerank/crawl" method="post">
+      <div class="form-grid-top">
+        <div>
+          <label class="field-lbl">SEED URL TARGET (HALAMAN AWAL):</label>
+          <input type="text" name="seed_url" class="cardboard-input" value="{{ pr.meta.seed_url }}" placeholder="Masukkan URL">
         </div>
-
-        <div class="nav-group-title">Halaman Aplikasi</div>
-        <nav class="side-nav mb-3">
-          <a href="/" class="tab-btn text-decoration-none">1. Analisis Kositasi SLR</a>
-          <a href="/pagerank" class="tab-btn active text-decoration-none">2. Web Crawling &amp; PageRank</a>
-        </nav>
-
-        <div class="nav-group-title">Menu PageRank</div>
-        <nav class="side-nav">
-          <button class="tab-btn active" onclick="switchTab('graf', this)">Citation Graph</button>
-          <button class="tab-btn" onclick="switchTab('ranking', this)">Top-10 PageRank &amp; Tabel</button>
-          <button class="tab-btn" onclick="switchTab('crawler', this)">Crawling Web Baru</button>
-        </nav>
-      </div>
-    </aside>
-
-    <!-- KONTEN UTAMA KANAN -->
-    <div class="content-area">
-      <div class="topbar">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <div class="d-flex align-items-center gap-2">
-            <button class="btn-ghost mobile-menu-btn" type="button" onclick="toggleMobileSidebar()">Menu</button>
-            <div class="app-sub">
-              Seed: <b>{{ pr.meta.seed_url }}</b> &middot;
-              Damping <code>d={{ pr.meta.damping_factor }}</code> &middot;
-              Konvergen pada iterasi ke-<b>{{ pr.meta.converged_at }}</b>
-            </div>
-          </div>
-          <div class="d-flex gap-2 align-items-center">
-            <a href="/export/pagerank" class="btn-ghost text-decoration-none">Unduh CSV</a>
-            <button class="btn-ghost" type="button" onclick="toggleTheme()">Tema</button>
-          </div>
+        <div>
+          <label class="field-lbl">BATASAN DOMAIN (OPSIONAL):</label>
+          <input type="text" name="allowed_domains" class="cardboard-input" placeholder="Kosongkan untuk otomatis mengikuti domain Seed URL">
         </div>
       </div>
 
-      <div class="main-wrap">
-        {% if error_msg %}
-        <div class="alert alert-danger py-2">{{ error_msg }}</div>
-        {% endif %}
-        {% if success_msg %}
-        <div class="alert alert-success py-2">{{ success_msg }}</div>
-        {% endif %}
-
-        <!-- KPI SUMMARY -->
-        <div class="kpi-grid">
-          <div class="kpi-box">
-            <div class="kpi-val">{{ pr.meta.total_nodes }}</div>
-            <div class="kpi-lbl">total simpul (halaman)</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">{{ pr.meta.total_edges }}</div>
-            <div class="kpi-lbl">total busur (tautan)</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">{{ pr.meta.clustering_coeff }}</div>
-            <div class="kpi-lbl">koefisien klaster (C)</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">{{ pr.meta.avg_path_len }}</div>
-            <div class="kpi-lbl">jarak rata-rata (L)</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">{{ pr.meta.top1_pagerank }}</div>
-            <div class="kpi-lbl text-truncate" title="{{ pr.meta.top1_name }}">Top-1: {{ pr.meta.top1_name }}</div>
+      <div class="form-grid-sliders">
+        <div>
+          <label class="field-lbl">MAKS HALAMAN:</label>
+          <div class="range-wrap">
+            <input type="range" name="max_pages" min="5" max="60" step="5" value="25" oninput="this.nextElementSibling.textContent=this.value">
+            <span class="range-val">25</span>
           </div>
         </div>
+        <div>
+          <label class="field-lbl">JEDA REQUEST (DETIK):</label>
+          <div class="range-wrap">
+            <input type="range" name="delay" min="0.1" max="2.0" step="0.1" value="0.4" oninput="this.nextElementSibling.textContent=Number(this.value).toFixed(1)">
+            <span class="range-val">0.4</span>
+          </div>
+        </div>
+        <div>
+          <label class="field-lbl">DAMPING FACTOR (d):</label>
+          <div class="range-wrap">
+            <input type="range" name="damping" min="0.10" max="0.99" step="0.05" value="{{ pr.meta.damping_factor }}" oninput="this.nextElementSibling.textContent=Number(this.value).toFixed(2)">
+            <span class="range-val">{{ "%.2f"|format(pr.meta.damping_factor) }}</span>
+          </div>
+        </div>
+      </div>
 
-        <!-- TAB 1: CITATION GRAPH -->
-        <div id="tab-graf" class="tab-pane-custom active">
-          <div class="controls-row">
-            <label class="d-flex align-items-center gap-2">
-              <span>Skema warna:</span>
-              <select id="prColorMode" class="ctrl-input" style="min-width:190px;" onchange="updateColorMode()">
-                <option value="cluster">Klaster Komunitas (Louvain)</option>
-                <option value="pagerank">Gradasi Skor PageRank</option>
-              </select>
+      <button type="submit" class="btn-kraft" style="width:100%;">MULAI CRAWLING &amp; BANGUN GRAF</button>
+    </form>
+
+    {% if error_msg %}
+    <div class="alert-kraft err"><b>GALAT:</b> {{ error_msg }}</div>
+    {% endif %}
+    {% if success_msg %}
+    <div class="alert-kraft ok"><b>SELESAI:</b> {{ success_msg }}</div>
+    {% endif %}
+
+    <!-- 5 METRIC CARDS POTONGAN KARTON -->
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-val">{{ pr.meta.total_nodes }}</div>
+        <div class="metric-lbl">TOTAL SIMPUL (NODES)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val">{{ pr.meta.total_edges }}</div>
+        <div class="metric-lbl">TOTAL BUSUR (EDGES)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val">{{ "%.3f"|format(pr.meta.clustering_coeff) }}</div>
+        <div class="metric-lbl">KOEF. KLASTER (C)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val">{{ "%.2f"|format(pr.meta.avg_path_len) }}</div>
+        <div class="metric-lbl">JARAK RATA-RATA (L)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val">{{ "%.3f"|format(pr.meta.top1_pagerank) }}</div>
+        <div class="metric-lbl" title="{{ pr.meta.top1_name }}">TOP-1: {{ pr.meta.top1_name }}</div>
+      </div>
+    </div>
+
+    <!-- FOLDER TABS -->
+    <div class="folder-tabs">
+      <button class="folder-tab-btn active" onclick="switchFolderTab('graph', this)">01 // CITATION GRAPH</button>
+      <button class="folder-tab-btn" onclick="switchFolderTab('top10', this)">02 // TOP-10 PAGERANK</button>
+    </div>
+
+    <div class="folder-panel">
+      <!-- TAB 1: CITATION GRAPH -->
+      <div id="pane-graph" class="tab-pane active">
+        <div class="graph-controls">
+          <div>
+            <label class="field-lbl">SKEMA WARNA SIMPUL:</label>
+            <select id="colorMode" class="cardboard-input" onchange="rebuildGraphStyle()">
+              <option value="cluster">Klaster Komunitas (Connected Papers)</option>
+              <option value="pagerank">Gradasi Skor PageRank</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-lbl">SKALA SIMPUL:</label>
+            <div class="range-wrap">
+              <input type="range" id="sizeScale" min="0.5" max="2.0" step="0.1" value="1.0" oninput="document.getElementById('scaleVal').textContent=Number(this.value).toFixed(1); rebuildGraphStyle();">
+              <span class="range-val" id="scaleVal">1.0</span>
+            </div>
+          </div>
+          <div>
+            <label class="field-lbl">JARAK KLASTER / REPULSI:</label>
+            <div class="range-wrap">
+              <input type="range" id="spacingScale" min="100" max="350" step="10" value="180" oninput="document.getElementById('spacingVal').textContent=this.value; updateSpacing(this.value);">
+              <span class="range-val" id="spacingVal">180</span>
+            </div>
+          </div>
+          <div>
+            <label class="chk-box">
+              <input type="checkbox" id="freezeToggle" checked onchange="toggleFreeze()">
+              <span>KUNCI POSISI GRAF (STATIS)</span>
             </label>
-            <label class="d-flex align-items-center gap-1">
-              <input type="checkbox" id="prLabelChk" checked onchange="toggleLabels()">
-              <span>Label</span>
+            <label class="chk-box">
+              <input type="checkbox" id="showAllLabels" onchange="rebuildGraphStyle()">
+              <span>TAMPILKAN SEMUA JUDUL</span>
             </label>
-            <input type="text" id="prSearch" class="ctrl-input" placeholder="Cari halaman / URL..." oninput="searchNode(this.value)">
-            <button class="btn-ghost" type="button" onclick="netPR.fit({animation:true})">Reset Zoom</button>
-          </div>
-
-          <div class="graph-split">
-            <div id="canvas-pr" class="graph-canvas"></div>
-            <div id="detail-pr" class="side-detail">
-              <p><b>Citation Graph (Web Structure Mining)</b></p>
-              <p>Ukuran simpul proporsional terhadap skor <b>PageRank</b> halaman. Simpul hitam arang menandakan halaman paling otoritatif (#1).</p>
-              <p>Klik salah satu simpul di sebelah kiri untuk melihat URL asli, In-Degree, Out-Degree, Betweenness, dan skor PageRank-nya.</p>
-            </div>
           </div>
         </div>
 
-        <!-- TAB 2: TOP-10 PAGERANK & TABEL -->
-        <div id="tab-ranking" class="tab-pane-custom">
-          <div class="panel-card mb-3">
-            <div class="panel-title">Top-10 Halaman dengan Skor PageRank Tertinggi</div>
-            <div class="panel-sub">Visualisasi perbandingan skor PageRank pada jaringan hyperlink {{ pr.meta.seed_url }}</div>
-            {% set max_p = (pr.top10[0].pagerank if pr.top10 else 1) or 1 %}
-            {% for row in pr.top10 %}
-            <div class="bar-row" title="{{ row.title_full }} ({{ row.url }})">
-              <div class="bar-name"><b>#{{ row.rank }}</b> {{ row.name }}</div>
-              <div class="bar-track">
-                <div class="bar-fill" style="width: {{ ((row.pagerank / max_p) * 100) | round(1) }}%;"></div>
-              </div>
-              <div class="bar-num">{{ "%.4f"|format(row.pagerank) }}</div>
-            </div>
-            {% endfor %}
-          </div>
-
-          <div class="panel-card">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-              <div>
-                <div class="panel-title mb-0">Tabel Peringkat Lengkap PageRank &amp; Sentralitas</div>
-              </div>
-              <input type="text" id="tblPrFilter" class="ctrl-input" placeholder="Saring URL / judul..." oninput="filterPrTable(this.value)">
-            </div>
-            <div class="table-responsive">
-              <table class="tbl-clean">
-                <thead>
-                  <tr>
-                    <th style="width:55px;">Rank</th>
-                    <th>Nama Halaman &amp; URL</th>
-                    <th style="text-align:right;">PageRank</th>
-                    <th style="text-align:right;">In-Degree</th>
-                    <th style="text-align:right;">Out-Degree</th>
-                    <th style="text-align:right;">Betweenness</th>
-                    <th style="text-align:center;">Klaster</th>
-                  </tr>
-                </thead>
-                <tbody id="tbodyPr">
-                  {% for row in pr.ranking %}
-                  <tr>
-                    <td><b>#{{ row.rank }}</b></td>
-                    <td>
-                      <b>{{ row.name }}</b>
-                      <div style="font-size:11.5px; color:var(--muted); word-break:break-all;">
-                        <a href="{{ row.url }}" target="_blank" style="color:var(--accent); text-decoration:none;">{{ row.url }}</a>
-                      </div>
-                    </td>
-                    <td style="text-align:right; font-variant-numeric:tabular-nums;"><b>{{ "%.6f"|format(row.pagerank) }}</b></td>
-                    <td style="text-align:right;">{{ row.in_degree }}</td>
-                    <td style="text-align:right;">{{ row.out_degree }}</td>
-                    <td style="text-align:right; font-variant-numeric:tabular-nums;">{{ "%.4f"|format(row.betweenness) }}</td>
-                    <td style="text-align:center;">K{{ row.cluster }}</td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
+        <div class="graph-container">
+          <div id="mynetwork"></div>
         </div>
 
-        <!-- TAB 3: FORM CRAWLING WEB BARU -->
-        <div id="tab-crawler" class="tab-pane-custom">
-          <div class="panel-card" style="max-width:760px;">
-            <div class="panel-title">Jalankan Web Crawler &amp; Hitung PageRank Baru</div>
-            <div class="panel-sub">Ekstrak link secara rekursif (BFS) dari Seed URL target, bentuk Directed Graph, dan hitung peringkat PageRank-nya.</div>
+        <div style="font-size:0.92rem; line-height:1.6;">
+          <b>LEGENDA PETA JARINGAN:</b>
+          <ul style="margin-top:6px;">
+            <li><b>SIMPUL HITAM ARANG ({{ pr.meta.top1_name }}):</b> Simpul jangkar utama / skor PageRank tertinggi.</li>
+            <li><b>SIMPUL WARNA CETAK INDUSTRIAL:</b> Klaster komunitas tematik hasil deteksi modularitas Louvain.</li>
+            <li><b>DIAMETER LINGKARAN:</b> Proporsional terhadap bobot otoritas PageRank masing-masing halaman.</li>
+          </ul>
+        </div>
+      </div>
 
-            <form action="/pagerank/crawl" method="post" class="row g-3">
-              <div class="col-md-7">
-                <label class="form-label fw-semibold small">Seed URL Target</label>
-                <input type="text" name="seed_url" class="form-control" placeholder="https://www.trunojoyo.ac.id" required>
-              </div>
-              <div class="col-md-5">
-                <label class="form-label fw-semibold small">Batasan Domain (Opsional)</label>
-                <input type="text" name="allowed_domains" class="form-control" placeholder="Kosongkan = ikut domain Seed URL">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold small">Maksimal Halaman (5–60)</label>
-                <input type="number" name="max_pages" class="form-control" value="15" min="5" max="60">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold small">Jeda Request (detik)</label>
-                <input type="number" name="delay" class="form-control" value="0.3" min="0.1" max="2.0" step="0.1">
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fw-semibold small">Damping Factor (d)</label>
-                <input type="number" name="damping" class="form-control" value="0.85" min="0.10" max="0.99" step="0.05">
-              </div>
-              <div class="col-12 d-flex gap-2 mt-3">
-                <button type="submit" class="btn btn-primary">Mulai Crawling &amp; Hitung PageRank</button>
-              </div>
-            </form>
+      <!-- TAB 2: TOP-10 PAGERANK -->
+      <div id="pane-top10" class="tab-pane">
+        <h3 style="font-family:'Space Mono', monospace; margin-top:0; font-size:1.15rem;">PERINGKAT 10 HALAMAN DENGAN OTORITAS PAGERANK TERTINGGI</h3>
 
-            <hr class="my-4">
-            <form action="/pagerank/reset" method="post">
-              <button type="submit" class="btn-ghost">Kembalikan ke Dataset Bawaan (trunojoyo.ac.id)</button>
-            </form>
+        <div class="cardboard-table-wrap">
+          <table class="cardboard-table">
+            <thead>
+              <tr>
+                <th>RANK</th>
+                <th>NAMA HALAMAN</th>
+                <th>URL ASLI</th>
+                <th style="text-align:right;">SKOR PAGERANK</th>
+                <th style="text-align:right;">IN-DEGREE</th>
+                <th style="text-align:right;">OUT-DEGREE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in pr.top10 %}
+              <tr>
+                <td style="font-family:'Space Mono', monospace; font-weight:700; color:#b85d38;">#{{ "%02d"|format(row.rank) }}</td>
+                <td><b>{{ row.name }}</b></td>
+                <td><a href="{{ row.url }}" target="_blank" style="color:#b85d38; font-weight:700; text-decoration:none; word-break:break-all;">{{ row.url }}</a></td>
+                <td style="text-align:right; font-family:'Space Mono', monospace; font-weight:700;">{{ "%.6f"|format(row.pagerank) }}</td>
+                <td style="text-align:right; font-family:'Space Mono', monospace;">{{ row.in_degree }}</td>
+                <td style="text-align:right; font-family:'Space Mono', monospace;">{{ row.out_degree }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="font-family:'Space Mono', monospace; font-size:1.15rem;">GRAFIK DISTRIBUSI TOP-10 PAGERANK</h3>
+        <div class="chart-box">
+          {% set max_score = (pr.top10[0].pagerank if pr.top10 else 1) or 1 %}
+          {% for row in pr.top10 %}
+          <div class="cb-row" title="{{ row.name }}">
+            <div class="cb-label">{{ row.name }}</div>
+            <div class="cb-track">
+              <div class="cb-fill" style="width: {{ ((row.pagerank / max_score) * 100) | round(1) }}%;"></div>
+            </div>
+            <div class="cb-val">{{ "%.4f"|format(row.pagerank) }}</div>
           </div>
+          {% endfor %}
         </div>
       </div>
     </div>
@@ -463,125 +617,126 @@
 
   <script>
     const PR_GRAPH = {{ pr.graph | tojson }};
-    let netPR = null, prNodesDS = null, prEdgesDS = null;
+    let network = null;
+    let nodesDS = null;
+    let edgesDS = null;
 
-    function toggleMobileSidebar(forceState) {
-      const sb = document.getElementById("sidebar");
-      const bd = document.getElementById("sidebarBackdrop");
-      const next = typeof forceState === "boolean" ? forceState : !sb.classList.contains("open");
-      sb.classList.toggle("open", next);
-      bd.classList.toggle("open", next);
-    }
-
-    function toggleTheme() {
-      document.body.classList.toggle("dark");
-      const fontColor = document.body.classList.contains("dark") ? "#e2e8f0" : "#1e293b";
-      if (netPR) netPR.setOptions({ nodes: { font: { color: fontColor } } });
-    }
-
-    function switchTab(name, btn) {
-      document.querySelectorAll(".tab-pane-custom").forEach(p => p.classList.remove("active"));
-      document.querySelectorAll(".side-nav .tab-btn").forEach(b => {
-        if (b.tagName === "BUTTON") b.classList.remove("active");
-      });
-      document.getElementById("tab-" + name).classList.add("active");
+    function switchFolderTab(name, btn) {
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".folder-tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("pane-" + name).classList.add("active");
       btn.classList.add("active");
-      toggleMobileSidebar(false);
-      if (name === "graf" && netPR) netPR.fit();
+      if (name === "graph" && network) network.fit();
     }
 
-    function initPrGraph() {
-      const fontColor = document.body.classList.contains("dark") ? "#e2e8f0" : "#1e293b";
-      const nodes = PR_GRAPH.nodes.map(n => ({
-        id: n.id,
-        label: n.label,
-        _origLabel: n.label,
-        _raw: n,
-        value: n.value,
-        color: { background: n.cluster_color, border: "#ffffff" },
-        title: `#${n.rank} ${n.label}\nPageRank: ${n.pagerank}\nIn: ${n.in_degree} | Out: ${n.out_degree}`
-      }));
-      const edges = PR_GRAPH.edges.map(e => ({
+    function buildNodesStyled() {
+      const mode = document.getElementById("colorMode").value;
+      const scale = parseFloat(document.getElementById("sizeScale").value || "1.0");
+      const showAll = document.getElementById("showAllLabels").checked;
+
+      return PR_GRAPH.nodes.map(n => {
+        const bg = mode === "cluster" ? n.cluster_color : n.pr_color;
+        const border = n.is_anchor ? "#b85d38" : "#1f1a16";
+        const fontCol = n.is_anchor ? "#f4ece1" : "#1f1a16";
+        const strokeCol = n.is_anchor ? "#1f1a16" : "#f4ece1";
+        const showLbl = n.is_top3 || n.is_anchor || (showAll && n.is_top5);
+
+        const tooltip =
+          `📄 HALAMAN : ${n.title_full.slice(0, 65)}\n` +
+          `🔗 URL     : ${n.url}\n` +
+          `────────────────────────────────────────\n` +
+          `⭐ PAGERANK: ${Number(n.pagerank).toFixed(6)} (RANK #${String(n.rank).padStart(2, "0")})\n` +
+          `🏷️ KLASTER : Kelompok #${n.cluster}\n` +
+          `📥 IN-DEG  : ${n.in_degree} tautan masuk\n` +
+          `📤 OUT-DEG : ${n.out_degree} tautan keluar`;
+
+        return {
+          id: n.id,
+          label: showLbl ? n.label.slice(0, 18) : "",
+          title: tooltip,
+          size: n.base_size * scale,
+          color: {
+            background: bg,
+            border: border,
+            highlight: { background: "#b85d38", border: "#1f1a16" }
+          },
+          borderWidth: 2.5,
+          borderWidthSelected: 4,
+          font: {
+            size: 11,
+            color: fontCol,
+            face: "Space Mono, monospace",
+            strokeWidth: 3,
+            strokeColor: strokeCol
+          }
+        };
+      });
+    }
+
+    function initGraph() {
+      nodesDS = new vis.DataSet(buildNodesStyled());
+      edgesDS = new vis.DataSet(PR_GRAPH.edges.map(e => ({
         from: e.from,
         to: e.to,
-        color: { color: "#cbd5e1", highlight: "#2563eb" }
-      }));
+        color: { color: e.is_highlight ? "#6e5d4f" : "#b5a492", highlight: "#b85d38", hover: "#1f1a16" },
+        arrows: { to: { enabled: true, scaleFactor: 0.55 } },
+        width: e.is_highlight ? 1.6 : 1.0,
+        smooth: { type: "continuous", roundness: 0.12 }
+      })));
 
-      prNodesDS = new vis.DataSet(nodes);
-      prEdgesDS = new vis.DataSet(edges);
-
-      netPR = new vis.Network(
-        document.getElementById("canvas-pr"),
-        { nodes: prNodesDS, edges: prEdgesDS },
+      network = new vis.Network(
+        document.getElementById("mynetwork"),
+        { nodes: nodesDS, edges: edgesDS },
         {
-          nodes: {
-            shape: "dot",
-            borderWidth: 1.8,
-            borderWidthSelected: 3,
-            font: { size: 12, color: fontColor, face: "Segoe UI, system-ui, sans-serif" }
-          },
-          edges: {
-            arrows: { to: { enabled: true, scaleFactor: 0.6 } },
-            smooth: { type: "continuous" }
-          },
+          nodes: { shape: "dot" },
           physics: {
-            forceAtlas2Based: { gravitationalConstant: -60, centralGravity: 0.015, springLength: 150, springConstant: 0.06 },
+            forceAtlas2Based: {
+              gravitationalConstant: -160,
+              centralGravity: 0.005,
+              springLength: 180,
+              springConstant: 0.035,
+              damping: 0.65,
+              avoidOverlap: 0.60
+            },
             solver: "forceAtlas2Based",
-            stabilization: { iterations: 130 }
+            stabilization: { iterations: 160 }
           },
-          interaction: { hover: true, tooltipDelay: 80 }
+          interaction: { hover: true, tooltipDelay: 60 }
         }
       );
-      netPR.once("stabilizationIterationsDone", () => netPR.fit({ animation: false }));
-      netPR.on("click", params => {
-        if (params.nodes.length === 0) return;
-        const n = prNodesDS.get(params.nodes[0])._raw;
-        document.getElementById("detail-pr").innerHTML =
-          `<h6>#${n.rank} ${n.label}</h6>` +
-          `<div class="mb-2" style="color:var(--text);">${n.title_full}</div>` +
-          `<div class="mb-2" style="word-break:break-all;"><a href="${n.url}" target="_blank" style="color:var(--accent);">${n.url}</a></div>` +
-          `<div class="detail-item"><b>Skor PageRank:</b> ${n.pagerank}</div>` +
-          `<div class="detail-item"><b>In-Degree (tautan masuk):</b> ${n.in_degree}</div>` +
-          `<div class="detail-item"><b>Out-Degree (tautan keluar):</b> ${n.out_degree}</div>` +
-          `<div class="detail-item"><b>Betweenness Centrality:</b> ${n.betweenness}</div>` +
-          `<div class="detail-item"><b>Klaster Komunitas:</b> Klaster ${n.cluster}</div>`;
+
+      const freeze = () => {
+        if (document.getElementById("freezeToggle").checked && network) {
+          network.setOptions({ physics: false });
+          network.fit({ animation: false });
+        }
+      };
+      network.once("stabilizationIterationsDone", freeze);
+      setTimeout(freeze, 1800);
+    }
+
+    function rebuildGraphStyle() {
+      if (!nodesDS) return;
+      nodesDS.update(buildNodesStyled());
+    }
+
+    function updateSpacing(val) {
+      if (!network) return;
+      network.setOptions({
+        physics: {
+          enabled: true,
+          forceAtlas2Based: { springLength: parseInt(val, 10) }
+        }
       });
     }
 
-    function updateColorMode() {
-      if (!prNodesDS) return;
-      const mode = document.getElementById("prColorMode").value;
-      prNodesDS.update(prNodesDS.get().map(n => ({
-        id: n.id,
-        color: { background: mode === "cluster" ? n._raw.cluster_color : n._raw.pr_color, border: "#ffffff" }
-      })));
+    function toggleFreeze() {
+      if (!network) return;
+      const isStatic = document.getElementById("freezeToggle").checked;
+      network.setOptions({ physics: !isStatic });
     }
 
-    function toggleLabels() {
-      if (!prNodesDS) return;
-      const show = document.getElementById("prLabelChk").checked;
-      prNodesDS.update(prNodesDS.get().map(n => ({ id: n.id, label: show ? n._origLabel : "" })));
-    }
-
-    function searchNode(q) {
-      if (!netPR || !prNodesDS) return;
-      const term = q.trim().toLowerCase();
-      if (!term) { netPR.unselectAll(); return; }
-      const hit = prNodesDS.get().find(n => (n._origLabel + " " + n._raw.url).toLowerCase().includes(term));
-      if (hit) {
-        netPR.selectNodes([hit.id]);
-        netPR.focus(hit.id, { scale: 1.2, animation: true });
-      }
-    }
-
-    function filterPrTable(q) {
-      const term = q.trim().toLowerCase();
-      document.querySelectorAll("#tbodyPr tr").forEach(tr => {
-        tr.style.display = tr.innerText.toLowerCase().includes(term) ? "" : "none";
-      });
-    }
-
-    initPrGraph();
+    initGraph();
   </script>
 </body>
 
