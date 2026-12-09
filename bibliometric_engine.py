@@ -188,6 +188,102 @@ def fetch_openalex_metadata_for_ids(session: requests.Session, oa_ids: list[str]
     return meta_map
 
 
+STOPWORDS_TEMA = {
+    "a", "an", "the", "of", "for", "and", "in", "on", "to", "with", "using", "based",
+    "from", "by", "as", "at", "into", "via", "under", "over", "new", "study", "analysis",
+    "approach", "method", "methods", "model", "models", "modeling", "prediction",
+    "forecasting", "data", "system", "review", "machine", "learning", "deep", "neural",
+    "network", "networks", "time", "series", "application", "applications", "hybrid",
+}
+
+
+def suggest_cluster_theme(titles: list[str]) -> str:
+    """Cari benang merah kata kunci topik utama dari judul anggota klaster (Slide 21)."""
+    words = Counter()
+    for t in titles:
+        tokens = re.findall(r"[A-Za-z][A-Za-z0-9\-]{2,}", t or "")
+        seen_in_title = set()
+        for tok in tokens:
+            low = tok.lower()
+            if low in STOPWORDS_TEMA or len(low) < 3:
+                continue
+            if low not in seen_in_title:
+                seen_in_title.add(low)
+                words[tok if tok.isupper() else low.capitalize()] += 1
+    top_terms = [w for w, _ in words.most_common(3)]
+    return ", ".join(top_terms) if top_terms else "Tema Umum"
+
+
+def compute_network_metrics_and_clusters(G: nx.Graph, node_clusters: dict, is_cocit: bool = True) -> dict:
+    """Hitung metrik jaringan Slide 20 (Degree, Weighted Degree, Betweenness, Modularity, Density) & Tabel Klaster."""
+    n_nodes = G.number_of_nodes()
+    n_edges = G.number_of_edges()
+    density = round(nx.density(G), 4) if n_nodes > 1 else 0.0
+
+    deg_map = dict(G.degree())
+    wdeg_map = dict(G.degree(weight="weight"))
+    if n_nodes > 2 and n_edges > 0:
+        bet_map = nx.betweenness_centrality(G, weight="weight")
+    else:
+        bet_map = {n: 0.0 for n in G.nodes()}
+
+    by_cluster = defaultdict(list)
+    for n in G.nodes():
+        by_cluster[node_clusters.get(n, 0)].append(n)
+
+    comms_list = [set(members) for members in by_cluster.values() if members]
+    try:
+        modularity = round(nx.community.modularity(G, comms_list, weight="weight"), 4) if n_edges > 0 and len(comms_list) > 0 else 0.0
+    except Exception:
+        modularity = 0.0
+
+    cluster_table = []
+    for cid in sorted(by_cluster.keys()):
+        members = by_cluster[cid]
+        # Urutkan anggota dari yang paling berpengaruh (Slide 21 langkah 1)
+        members_sorted = sorted(
+            members,
+            key=lambda n: (G.nodes[n].get("cited_by", 0) if is_cocit else wdeg_map.get(n, 0), wdeg_map.get(n, 0)),
+            reverse=True,
+        )
+        top_titles = [G.nodes[n].get("title") or G.nodes[n].get("title_full", "") for n in members_sorted[:10]]
+        theme = suggest_cluster_theme(top_titles)
+        key_works = [G.nodes[n].get("label", str(n)) for n in members_sorted[:3]]
+        bridge_id = max(members, key=lambda n: bet_map.get(n, 0.0))
+        cluster_table.append({
+            "cluster_no": cid + 1,
+            "color": CLUSTER_COLORS[cid % len(CLUSTER_COLORS)],
+            "theme": theme,
+            "member_count": len(members),
+            "key_works": ", ".join(key_works),
+            "bridge_label": G.nodes[bridge_id].get("label", str(bridge_id)),
+            "bridge_betweenness": round(bet_map.get(bridge_id, 0.0), 4),
+        })
+
+    top_bridges = []
+    for n in sorted(G.nodes(), key=lambda x: bet_map.get(x, 0.0), reverse=True)[:5]:
+        bval = round(bet_map.get(n, 0.0), 4)
+        if bval > 0:
+            top_bridges.append({
+                "label": G.nodes[n].get("label", str(n)),
+                "title": G.nodes[n].get("title") or G.nodes[n].get("title_full", ""),
+                "cluster": node_clusters.get(n, 0) + 1,
+                "betweenness": bval,
+                "degree": deg_map.get(n, 0),
+                "weighted_degree": int(wdeg_map.get(n, 0)),
+            })
+
+    return {
+        "density": density,
+        "modularity": modularity,
+        "deg_map": deg_map,
+        "wdeg_map": wdeg_map,
+        "bet_map": bet_map,
+        "cluster_table": cluster_table,
+        "top_bridges": top_bridges,
+    }
+
+
 def detect_louvain_clusters(G: nx.Graph) -> dict:
     if G.number_of_nodes() == 0:
         return {}
@@ -208,7 +304,7 @@ def detect_louvain_clusters(G: nx.Graph) -> dict:
 
 def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path: Path | None = None) -> dict:
     """Pipeline lengkap: mendukung input format 'referensi_per_paper.csv' (hasil ekstrak) maupun 'hasil_gabungan.csv' (hasil crawl)."""
-    df = pd.read_csv(csv_path, encoding="utf-8-sig").fillna("")
+    df = pd.read_csv(csv_path, encoding="utf-8-sig", dtype=str).fillna("")
     cols_lower = {c.strip().lower(): c for c in df.columns}
     is_ref_per_paper = (
         ("doi_paper" in cols_lower or "judul_paper" in cols_lower)
@@ -290,6 +386,8 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
                 r_tit = str(row.get(c_ref_tit, "")).strip() if c_ref_tit else ""
                 r_aut = str(row.get(c_ref_aut, "")).strip() if c_ref_aut else ""
                 r_yr = str(row.get(c_ref_yr, "")).strip() if c_ref_yr else ""
+                if r_yr.endswith(".0") and r_yr[:-2].isdigit():
+                    r_yr = r_yr[:-2]
                 r_jur = str(row.get(c_ref_jur, "")).strip() if c_ref_jur else ""
                 r_src = str(row.get(c_src, "")).strip() if c_src else ""
 
@@ -533,6 +631,7 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
             G_cocit.add_edge(r1, r2, weight=pair["kositasi"], cosine=pair["cosine"])
 
     cocit_clusters = detect_louvain_clusters(G_cocit)
+    cocit_stats = compute_network_metrics_and_clusters(G_cocit, cocit_clusters, is_cocit=True)
     cocit_nodes_payload = []
     for rid, attrs in G_cocit.nodes(data=True):
         cid = cocit_clusters.get(rid, 0)
@@ -545,6 +644,9 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
             "journal": attrs["journal"],
             "doi": attrs["doi"],
             "cited_by": attrs["cited_by"],
+            "degree": int(cocit_stats["deg_map"].get(rid, 0)),
+            "weighted_degree": int(cocit_stats["wdeg_map"].get(rid, 0)),
+            "betweenness": round(float(cocit_stats["bet_map"].get(rid, 0.0)), 4),
             "cluster": cid,
             "color": CLUSTER_COLORS[cid % len(CLUSTER_COLORS)],
         })
@@ -638,6 +740,7 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
             })
 
     bc_clusters = detect_louvain_clusters(G_bc)
+    bc_stats = compute_network_metrics_and_clusters(G_bc, bc_clusters, is_cocit=False)
     bc_nodes_payload = []
     for pid, attrs in G_bc.nodes(data=True):
         cid = bc_clusters.get(pid, 0)
@@ -651,6 +754,8 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
             "doi": attrs["doi"],
             "ref_count": attrs["ref_count"],
             "degree": G_bc.degree(pid),
+            "weighted_degree": int(bc_stats["wdeg_map"].get(pid, 0)),
+            "betweenness": round(float(bc_stats["bet_map"].get(pid, 0.0)), 4),
             "cluster": cid,
             "color": CLUSTER_COLORS[cid % len(CLUSTER_COLORS)],
         })
@@ -688,6 +793,37 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
                 "sumber_ref": p["ref_source"],
             })
 
+    # =========================================================================
+    # 6. ANALISIS DESKRIPTIF: SEBARAN TAHUN REFERENSI (Slide 15)
+    # =========================================================================
+    year_buckets = Counter()
+    numeric_years = []
+    for r in referensi_per_paper:
+        yr_str = str(r.get("ref_tahun", "")).strip()
+        if yr_str.endswith(".0") and yr_str[:-2].isdigit():
+            yr_str = yr_str[:-2]
+        m_yr = re.search(r"\b(1[89]\d{2}|20[0-3]\d)\b", yr_str)
+        if m_yr:
+            yr = int(m_yr.group(1))
+            numeric_years.append(yr)
+            if yr < 2000:
+                year_buckets["< 2000"] += 1
+            elif yr <= 2009:
+                year_buckets["2000–2009"] += 1
+            elif yr <= 2014:
+                year_buckets["2010–2014"] += 1
+            elif yr <= 2019:
+                year_buckets["2015–2019"] += 1
+            elif yr <= 2022:
+                year_buckets["2020–2022"] += 1
+            else:
+                year_buckets["2023–2026"] += 1
+
+    bucket_order = ["< 2000", "2000–2009", "2010–2014", "2015–2019", "2020–2022", "2023–2026"]
+    ref_year_dist = [{"label": b, "count": year_buckets.get(b, 0)} for b in bucket_order]
+    numeric_years.sort()
+    median_ref_year = numeric_years[len(numeric_years) // 2] if numeric_years else "-"
+
     generated_at = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
 
     return {
@@ -702,12 +838,26 @@ def run_bibliometric_pipeline(csv_path: Path, cache_dir: Path, metadata_csv_path
             "refs_ge2": len(refs_ge2_ids),
             "total_cocit_pairs": len(cocit_pair_counts),
             "intra_corpus_citations": intra_corpus_count,
+            "median_ref_year": median_ref_year,
         },
+        "ref_year_dist": ref_year_dist,
         "top_cited_refs": top_cited_refs[:20],
         "top_cocit_pairs_bar": all_cocit_pairs[:20],
         "top_journals": top_journals[:20],
         "table_cocit_pairs": all_cocit_pairs,  # up to 500
         "referensi_per_paper": referensi_per_paper,
+        "cocit_metrics": {
+            "modularity": cocit_stats["modularity"],
+            "density": cocit_stats["density"],
+            "clusters": cocit_stats["cluster_table"],
+            "bridges": cocit_stats["top_bridges"],
+        },
+        "coupling_metrics": {
+            "modularity": bc_stats["modularity"],
+            "density": bc_stats["density"],
+            "clusters": bc_stats["cluster_table"],
+            "bridges": bc_stats["top_bridges"],
+        },
         "cocit_graph": {
             "nodes": cocit_nodes_payload,
             "edges": cocit_edges_payload,

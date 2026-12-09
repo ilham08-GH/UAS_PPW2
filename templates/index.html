@@ -623,7 +623,7 @@
           </div>
 
           <!-- RANKING JURNAL KOSITASI TERTINGGI -->
-          <div class="panel-card">
+          <div class="panel-card mb-3">
             <div class="panel-title">Jurnal dengan kositasi paling tinggi</div>
             <div class="panel-sub">Jurnal sumber referensi yang paling sering dikutip dan muncul bersamaan (ko-sitasi)
               pada korpus</div>
@@ -643,13 +643,114 @@
               {% endfor %}
             </div>
           </div>
+
+          <!-- ANALISIS DESKRIPTIF (SLIDE 15) & METRIK JARINGAN + TABEL KLASTER (SLIDE 20-24) -->
+          <div class="row g-3 mb-3">
+            <div class="col-lg-5">
+              <div class="panel-card h-100">
+                <div class="panel-title">Sebaran tahun referensi</div>
+                <div class="panel-sub">Usia fondasi riset yang dikutip korpus (median tahun: <b>{{ r.meta.median_ref_year }}</b>)</div>
+                {% set max_y = (r.ref_year_dist | map(attribute='count') | max) or 1 %}
+                {% for yb in r.ref_year_dist %}
+                <div class="bar-row">
+                  <div class="bar-name">{{ yb.label }}</div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: {{ ((yb.count / max_y) * 100) | round(1) }}%;"></div>
+                  </div>
+                  <div class="bar-num">{{ yb.count }}</div>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="panel-card h-100">
+                <div class="panel-title">Karya jembatan antar-klaster (Betweenness tertinggi)</div>
+                <div class="panel-sub">
+                  Peta Ko-Sitasi: Modularity <b>{{ r.cocit_metrics.modularity }}</b> &middot; Density <b>{{ r.cocit_metrics.density }}</b>
+                  &nbsp;|&nbsp; Kopling: Modularity <b>{{ r.coupling_metrics.modularity }}</b> &middot; Density <b>{{ r.coupling_metrics.density }}</b>
+                </div>
+                <div class="table-responsive">
+                  <table class="tbl-clean">
+                    <thead>
+                      <tr>
+                        <th>Karya Jembatan</th>
+                        <th class="text-center">Klaster</th>
+                        <th style="text-align:right;">Degree</th>
+                        <th style="text-align:right;">Weighted Deg.</th>
+                        <th style="text-align:right;">Betweenness</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for b in r.cocit_metrics.bridges %}
+                      <tr>
+                        <td><b>{{ b.label }}</b><div class="ref-title-sub">{{ b.title[:70] }}</div></td>
+                        <td class="text-center">K{{ b.cluster }}</td>
+                        <td style="text-align:right;">{{ b.degree }}</td>
+                        <td style="text-align:right;">{{ b.weighted_degree }}</td>
+                        <td style="text-align:right;"><code>{{ b.betweenness }}</code></td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-title">Tabel klaster tematik (Algoritma Louvain)</div>
+            <div class="panel-sub">Pengelompokan klaster pada Peta Ko-Sitasi (fondasi intelektual) dan Kopling Bibliografis (tema riset terkini)</div>
+            <div class="table-responsive">
+              <table class="tbl-clean">
+                <thead>
+                  <tr>
+                    <th>Klaster</th>
+                    <th>Tema / Kata Kunci Dominan</th>
+                    <th style="text-align:center;">Anggota</th>
+                    <th>Karya Kunci (Top 3)</th>
+                    <th>Jembatan (Betweenness)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for cl in r.cocit_metrics.clusters %}
+                  {% if cl.member_count >= 2 or loop.index <= 3 %}
+                  <tr>
+                    <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ cl.color }};margin-right:6px;"></span><b>Ko-Sitasi #{{ cl.cluster_no }}</b></td>
+                    <td>{{ cl.theme }}</td>
+                    <td style="text-align:center;">{{ cl.member_count }}</td>
+                    <td><small>{{ cl.key_works }}</small></td>
+                    <td><small>{{ cl.bridge_label }} (<code>{{ cl.bridge_betweenness }}</code>)</small></td>
+                  </tr>
+                  {% endif %}
+                  {% endfor %}
+                  {% for cl in r.coupling_metrics.clusters %}
+                  {% if cl.member_count >= 2 or loop.index <= 3 %}
+                  <tr>
+                    <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ cl.color }};margin-right:6px;"></span><b>Kopling #{{ cl.cluster_no }}</b></td>
+                    <td>{{ cl.theme }}</td>
+                    <td style="text-align:center;">{{ cl.member_count }}</td>
+                    <td><small>{{ cl.key_works }}</small></td>
+                    <td><small>{{ cl.bridge_label }} (<code>{{ cl.bridge_betweenness }}</code>)</small></td>
+                  </tr>
+                  {% endif %}
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         <!-- TAB 2: PETA KOSITASI -->
         <div id="tab-peta" class="tab-pane-custom">
           <div class="controls-row">
             <label class="d-flex align-items-center gap-2">
-              <span>Kositasi minimum</span>
+              <span>Minimal kutipan (k)</span>
+              <input type="range" id="cocitRefMinRange" min="2" max="6" value="2" oninput="updateCocitMap()">
+              <span id="cocitRefMinVal" class="fw-semibold">2</span>
+            </label>
+            <label class="d-flex align-items-center gap-2">
+              <span>Kositasi minimum (w)</span>
               <input type="range" id="cocitMinRange" min="1" max="10" value="2" oninput="updateCocitMap()">
               <span id="cocitMinVal" class="fw-semibold">2</span>
             </label>
@@ -664,9 +765,9 @@
           <div class="graph-split">
             <div id="canvas-cocit" class="graph-canvas"></div>
             <div id="detail-cocit" class="side-detail">
-              <p>Klik sebuah referensi untuk melihat referensi lain yang paling sering dikutip bersamanya.</p>
-              <p>Ukuran simpul = jumlah paper korpus yang mengutip. Ketebalan garis = kekuatan kositasi. Warna =
-                klaster.</p>
+              <p><b>Metrik Graf (Louvain):</b><br>Modularity: <b>{{ r.cocit_metrics.modularity }}</b> &middot; Density: <b>{{ r.cocit_metrics.density }}</b></p>
+              <p>Klik sebuah referensi untuk melihat metrik node (Degree, Weighted Degree, Betweenness) serta referensi lain yang paling sering dikutip bersamanya.</p>
+              <p>Ukuran simpul = jumlah paper korpus yang mengutip. Ketebalan garis = kekuatan kositasi. Warna = klaster.</p>
             </div>
           </div>
         </div>
@@ -715,6 +816,7 @@
           <div class="graph-split">
             <div id="canvas-bc" class="graph-canvas"></div>
             <div id="detail-bc" class="side-detail">
+              <p><b>Metrik Graf (Louvain):</b><br>Modularity: <b>{{ r.coupling_metrics.modularity }}</b> &middot; Density: <b>{{ r.coupling_metrics.density }}</b></p>
               <p>Dua paper hasil kueri terhubung jika mengutip referensi yang sama. Ketebalan = jumlah referensi
                 bersama. Warna = klaster (Louvain).</p>
             </div>
@@ -877,12 +979,15 @@
 
     // ---- 1. PETA KOSITASI ----
     function buildCocitData() {
+      const minK = parseInt(document.getElementById("cocitRefMinRange").value, 10);
       const minW = parseInt(document.getElementById("cocitMinRange").value, 10);
       const showLbl = document.getElementById("cocitLabelChk").checked;
+      document.getElementById("cocitRefMinVal").textContent = minK;
       document.getElementById("cocitMinVal").textContent = minW;
 
+      const eligibleIds = new Set(RAW_COCIT.nodes.filter(n => n.cited_by >= minK).map(n => n.id));
       const filteredEdges = RAW_COCIT.edges
-        .filter(e => e.weight >= minW)
+        .filter(e => e.weight >= minW && eligibleIds.has(e.from) && eligibleIds.has(e.to))
         .map(e => ({
           from: e.from, to: e.to,
           value: e.weight,
@@ -895,7 +1000,7 @@
 
       const maxCit = Math.max(1, ...RAW_COCIT.nodes.map(n => n.cited_by));
       const nodes = RAW_COCIT.nodes
-        .filter(n => activeIds.has(n.id) || minW <= 1)
+        .filter(n => eligibleIds.has(n.id) && (activeIds.has(n.id) || minW <= 1))
         .map(n => ({
           id: n.id,
           label: showLbl ? n.label : "",
@@ -930,6 +1035,7 @@
           `<h6>${node.label}</h6>` +
           `<div class="mb-2 text-body">${node.title_full}</div>` +
           `<div class="mb-2">Jurnal: <b>${node.journal}</b> &middot; Dikutip: <b>${node.cited_by} paper</b> &middot; Klaster ${node.cluster + 1}</div>` +
+          `<div class="mb-2">Degree: <b>${node.degree}</b> &middot; Weighted: <b>${node.weighted_degree}</b> &middot; Betweenness: <b>${node.betweenness}</b></div>` +
           `<div class="fw-semibold text-body mb-1">Sering dikutip bersama dengan:</div>` +
           (partners || "<div>Tidak ada pasangan pada ambang saat ini.</div>");
       });
@@ -1063,6 +1169,7 @@
           `<h6>${node.label}</h6>` +
           `<div class="mb-2 text-body">${node.title_full}</div>` +
           `<div class="mb-2">Klaster ${node.cluster + 1} &middot; Ref. terekstrak: <b>${node.ref_count}</b></div>` +
+          `<div class="mb-2">Degree: <b>${node.degree}</b> &middot; Weighted: <b>${node.weighted_degree}</b> &middot; Betweenness: <b>${node.betweenness}</b></div>` +
           `<div class="fw-semibold text-body mb-1">Terhubung dengan paper korpus:</div>` +
           (conns || "<div>Tidak ada koneksi pada ambang saat ini.</div>");
       });
